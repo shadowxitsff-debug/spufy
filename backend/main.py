@@ -422,9 +422,10 @@ async def get_cover(
 @app.post("/api/scan", tags=["Admin"])
 async def scan_music(
     folder: str,
-    token: Optional[str] = Header(None),
-    authorization: Optional[str] = Header(None)
+    token: Optional[str] = Header(None, alias="X-Scan-Token"),
+    authorization: Optional[str] = Header(None, alias="Authorization")
 ):
+    # El resto de tu código original continúa aquí
     """
     Escanea carpeta de música y actualiza almacenamiento
     
