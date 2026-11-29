@@ -1,0 +1,54 @@
+[Unit]
+Description=Spufy Music Streaming Backend
+After=network.target
+
+[Service]
+Type=simple
+User=spufy
+Group=spufy
+WorkingDirectory=/opt/spufy
+
+# Ejecutable Python
+ExecStart=/usr/bin/python3 /opt/spufy/main.py
+
+# Recargar configuración
+ExecReload=/bin/kill -HUP $MAINPID
+
+# Restart en fallos
+Restart=on-failure
+RestartSec=3
+
+# Límite de memoria: 256MB máximo (Core 2 Duo, 2GB RAM)
+MemoryMax=256M
+MemoryHigh=200M
+
+# Límite de CPU (50% para no saturar)
+CPUQuota=50%
+
+# Límite de procesos (nada de background)
+LimitNPROC=5
+
+# Variables de entorno
+Environment=PUFY_HOST=0.0.0.0
+Environment=PUFY_PORT=8000
+Environment=PUFY_WORKERS=1
+Environment=PUFY_MUSIC_FOLDER=/var/music
+Environment=PUFY_SCAN_TOKEN=TU_TOKEN_SEGURO_AQUI
+Environment=PYTHONUNBUFFERED=1
+
+# Prioridad baja (nice 19)
+Nice=19
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=spufy
+
+# Seguridad mínima necesaria
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/spufy/data /opt/spufy/backups /var/music
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spufy - Demo Streaming</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #eee;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 900px; margin: 0 auto; }
+        h1 { 
+            text-align: center; 
+            margin-bottom: 30px;
+            color: #00d9ff;
+            text-shadow: 0 0 20px rgba(0,217,255,0.3);
+        }
+        .status { 
+            text-align: center; 
+            padding: 15px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .btn {
+            background: linear-gradient(135deg, #00d9ff, #0099cc);
+            color: #1a1a2e;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+            margin: 5px;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0,217,255,0.4);
+        }
+        .track-item {
+            background: rgba(255,255,255,0.05);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px 0;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .track-name { font-weight: bold; }
+        .track-artist { color: #888; font-size: 0.9em; }
+        .audio-container {
+            background: rgba(0,0,0,0.3);
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+        .playlist {
+            background: rgba(255,255,255,0.08);
+            padding: 20px;
+            border-radius: 10px;
+            margin: 15px 0;
+        }
+        .playlist h3 { color: #00d9ff; margin-bottom: 10px; }
+        .track-list { color: #666; }
+        .track-list span { margin-right: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎵 Spufy Streaming Demo</h1>
+        
+        <div class="status" id="status">
+            Conectando con backend...
+        </div>
+        
+        <div id="playlists-container"></div>
+        
+        <div class="audio-container" id="player" style="display:none;">
+            <audio id="audio-player" controls preload="none"></audio>
+            <p style="text-align:center; color:#888; margin-top:10px;">
+                Precarga predictiva con Range requests
+            </p>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8000/api';
+        let currentTrack = null;
+
+        async function checkHealth() {
+            try {
+                const response = await fetch(`${API_BASE}/health`);
+                const data = await response.json();
+                document.getElementById('status').innerHTML = 
+                    `✅ Estado: ${data.server} | Memoria: ${data.memory.rss_mb}MB`;
+                return true;
+            } catch (e) {
+                document.getElementById('status').innerHTML = 
+                    '❌ No se pudo conectar al backend';
+                return false;
+            }
+        }
+
+        async function loadHome() {
+            try {
+                const response = await fetch(`${API_BASE}/home`);
+                const data = await response.json();
+                renderPlaylists(data.playlists);
+            } catch (e) {
+                console.error('Error cargando playlists:', e);
+            }
+        }
+
+        function renderPlaylists(playlists) {
+            const container = document.getElementById('playlists-container');
+            container.innerHTML = '';
+
+            playlists.forEach(playlist => {
+                const div = document.createElement('div');
+                div.className = 'playlist';
+                div.innerHTML = `
+                    <h3>🎶 ${playlist.title} (${playlist.access_count} veces)</h3>
+                    <div class="track-list">
+                        ${playlist.tracks ? playlist.tracks.map(t => `
+                            <span onclick="playTrack('${t.id}')">▶ ${t.title}</span>
+                            <span>${t.artist}</span>
+                            <span>${(t.duration/60).toFixed(1)}min</span>
+                        `).join('') : 'Cargando...'}
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        async function playTrack(trackId) {
+            currentTrack = trackId;
+            const audio = document.getElementById('audio-player');
+            document.getElementById('player').style.display = 'block';
+            
+            // Streaming con Range header para precarga
+            audio.src = `${API_BASE}/stream/${trackId}`;
+            audio.load();
+            audio.play();
+        }
+
+        // Iniciar
+        checkHealth().then(ok => {
+            if (ok) loadHome();
+        });
+    </script>
+</body>
+</html>
