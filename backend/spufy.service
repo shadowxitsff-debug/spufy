@@ -36,6 +36,15 @@ Environment=PUFY_MUSIC_FOLDER=/var/music
 Environment=PUFY_SCAN_TOKEN=TU_TOKEN_SEGURO_AQUI
 Environment=PYTHONUNBUFFERED=1
 
+# Enriquecimiento automático (reconocimiento, letras y portadas).
+# Los valores mostrados son los predeterminados; descomenta para cambiarlos.
+# Environment=PUFY_ENRICH_ON_SCAN=1
+# Environment=PUFY_LYRICS_ENABLED=1
+# Environment=PUFY_COVERS_ENABLED=1
+# Environment=PUFY_MB_ALWAYS=0
+# Environment=PUFY_ACOUSTID_KEY=TU_CLAVE_ACOUSTID
+# Environment=PUFY_HTTP_TIMEOUT=8
+
 # Prioridad baja (nice 19)
 Nice=19
 

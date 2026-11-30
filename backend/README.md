@@ -5,11 +5,15 @@ Backend ultra-ligero para Debian Linux diseñado para servidores con recursos li
 ## Características
 
 - **Ultra-ligero**: Menos de 10MB de RAM en uso
-- **Sin dependencias pesadas**: Solo FastAPI, Uvicorn, mutagen
+- **Sin dependencias pesadas**: Solo FastAPI, Uvicorn, mutagen (HTTP con stdlib)
 - **Almacenamiento JSON atómico**: Sin bases de datos pesadas
 - **Streaming HTTP Range**: Soporte completo para precarga del navegador
 - **Backups rotativos**: Máximo 3 backups automáticos por archivo
 - **Índices en memoria**: Búsquedas O(1) instantáneas
+- **Reconocimiento automático**: metadatos + MusicBrainz + AcoustID opcional
+- **Letras automáticas**: lyrics.ovh / Lyrist, guardadas junto a la canción
+- **Portadas automáticas**: carátula embebida, iTunes y Cover Art Archive
+- **Playlists solo en el frontend**: el backend no las crea ni las almacena
 
 ## Requisitos del Sistema
 
@@ -67,6 +71,17 @@ sudo -u spufy mkdir -p /var/music/MiPlaylist
 sudo -u spufy cp /ruta/a/mis/canciones/* /var/music/MiPlaylist/
 ```
 
+### 5b. (Opcional) Huella acústica para canciones sin etiquetas
+
+El reconocimiento por huella usa Chromaprint (`fpcalc`) + AcoustID. Es
+opcional: si no está instalado, Spufy usa metadatos y MusicBrainz.
+
+```bash
+sudo apt install -y libchromaprint-tools
+# Obtén una clave gratuita en https://acoustid.org/new-application
+# y configúrala como PUFY_ACOUSTID_KEY en el servicio.
+```
+
 ### 6. Instalar como servicio systemd
 
 ```bash
@@ -103,6 +118,14 @@ curl -X POST "http://localhost:8000/api/scan?folder=/var/music" \
 | `PUFY_WORKERS` | Workers Uvicorn | `1` |
 | `PUFY_MUSIC_FOLDER` | Carpeta de música | `/var/music` |
 | `PUFY_SCAN_TOKEN` | Token para escaneo | `spufy_scan_token_2024` |
+| `PUFY_ENRICH_ON_SCAN` | Reconocer/letra/portada al escanear | `1` |
+| `PUFY_LYRICS_ENABLED` | Buscar letras automáticamente | `1` |
+| `PUFY_COVERS_ENABLED` | Buscar portadas automáticamente | `1` |
+| `PUFY_MB_ALWAYS` | Consultar MusicBrainz siempre (más lento) | `0` |
+| `PUFY_ACOUSTID_KEY` | Clave AcoustID (fingerprinting opcional) | vacío |
+| `PUFY_COVERS_DIR` | Carpeta de portadas descargadas | `data/covers` |
+| `PUFY_HTTP_TIMEOUT` | Timeout de red en segundos | `8` |
+| `PUFY_USER_AGENT` | User-Agent para APIs externas | `Spufy/1.1 ...` |
 
 ### Ejemplo de configuración con valores seguros
 
@@ -134,21 +157,29 @@ Respuesta:
   "server": "spufy-backend",
   "memory": {"rss_mb": 45.2, "rss_kb": 46284},
   "timestamp": "2024-01-15T10:00:00.000000Z",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }
 ```
 
-### Listar Playlists
+### Catálogo / Inicio
 
 ```bash
 curl http://localhost:8000/api/home
 ```
 
-### Obtener Playlist
+Devuelve `tracks` (catálogo completo) y una vista efímera `library` dentro de
+`playlists` para compatibilidad con el cliente actual. No se guarda ninguna
+playlist en el servidor.
+
+### Obtener playlist (compatibilidad)
 
 ```bash
+curl http://localhost:8000/api/playlists/library
 curl http://localhost:8000/api/playlists/{playlist_id}
 ```
+
+`library` devuelve el catálogo actual. Las playlists de usuario las gestiona
+el frontend; el backend no las crea, modifica ni registra accesos.
 
 ### Streaming Audio (con Range)
 
@@ -164,12 +195,48 @@ curl -I http://localhost:8000/api/cover/{track_id}
 # Usa Cache-Control y ETag del navegador
 ```
 
+La portada se guarda localmente durante el escaneo (carátula embebida, iTunes
+o Cover Art Archive). Si solo existe la URL oficial, el endpoint redirige a ella.
+
+### Obtener Letra
+
+```bash
+curl http://localhost:8000/api/lyrics/{track_id}
+```
+
+```json
+{
+  "track_id": "track_...",
+  "available": true,
+  "lyrics": "Is this the real life?...",
+  "source": "lyrics.ovh"
+}
+```
+
+Si no se encontró letra: `available: false` y `lyrics: ""`. Nunca se inventa
+contenido.
+
 ### Escanear Música
 
 ```bash
 curl -X POST "http://localhost:8000/api/scan?folder=/var/music" \
   -H "X-Scan-Token: tu_token_secreto"
 ```
+
+Durante el escaneo, cada canción nueva o incompleta se reconoce
+automáticamente:
+
+1. Se leen los tags con **mutagen**.
+2. Si faltan título/artista/álbum, se consulta **MusicBrainz** (umbral de
+   confianza conservador para evitar asignaciones erróneas).
+3. Si sigue siendo ambiguo y hay `fpcalc` + `PUFY_ACOUSTID_KEY`, se usa la
+   huella acústica (**AcoustID**).
+4. Se obtiene la portada (embebida → iTunes → Cover Art Archive).
+5. Se busca la letra y se asocia a la canción correcta.
+6. Se omiten duplicados (mismo MusicBrainz ID o mismo artista+título+duración).
+
+El escaneo corre en un hilo aparte, por lo que el streaming y `/api/health`
+siguen respondiendo. No se crean playlists.
 
 ## Estructura de Archivos
 
@@ -183,9 +250,11 @@ curl -X POST "http://localhost:8000/api/scan?folder=/var/music" \
 │   ├── __init__.py
 │   ├── repository.py    # Motor de almacenamiento JSON
 │   ├── scanner.py       # Scanner de música con mutagen
-│   ├── tracks.json      # Índice de tracks
-│   ├── playlists.json   # Índice de playlists
-│   └── stats.json       # Estadísticas de uso
+│   ├── enrichment.py    # Reconocimiento, letras y portadas
+│   ├── tracks.json      # Índice de tracks (incluye letra)
+│   ├── playlists.json   # Legado de solo lectura (no se reescribe)
+│   ├── stats.json       # Estadísticas de uso
+│   └── covers/          # Portadas descargadas (se crea al escanear)
 └── backups/             # Backups rotativos (max 3)
     ├── tracks.json.bak.1
     ├── tracks.json.bak.2

@@ -14,14 +14,25 @@ import os
 import sys
 import json
 import logging
-import resource
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Dict, Any, Tuple
 
+try:  # El módulo resource solo existe en Unix; el backend objetivo es Debian.
+    import resource
+except ImportError:  # pragma: no cover - compatibilidad Windows
+    resource = None
+
 from fastapi import FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
+from fastapi.responses import (
+    JSONResponse,
+    StreamingResponse,
+    FileResponse,
+    RedirectResponse,
+)
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from starlette.status import HTTP_206_PARTIAL_CONTENT, HTTP_404_NOT_FOUND
 import uvicorn
 
@@ -42,7 +53,7 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title="Spufy API",
     description="Plataforma privada de streaming musical - Backend ultra-ligero",
-    version="1.0.0",
+    version="1.1.0",
     docs_url="/api/docs",
     redoc_url="/api/redoc"
 )
@@ -77,7 +88,8 @@ AUDIO_CONTENT_TYPES = {
 COVER_CONTENT_TYPES = {
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
-    '.png': 'image/png'
+    '.png': 'image/png',
+    '.webp': 'image/webp'
 }
 
 
@@ -89,8 +101,9 @@ async def startup_event():
     logger.info("Iniciando Spufy Backend...")
     
     # Registrar uso de memoria inicial
-    mem_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    logger.info(f"Memoria inicial: {mem_kb / 1024:.2f} MB")
+    if resource is not None:
+        mem_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        logger.info(f"Memoria inicial: {mem_kb / 1024:.2f} MB")
     
     # Cargar repositorio (ya hace loading de JSON)
     global repository
@@ -133,12 +146,15 @@ def get_memory_usage() -> Dict[str, float]:
     except Exception:
         pass
     
-    # Fallback usando resource module
-    mem_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return {
-        'rss_mb': round(mem_kb / 1024, 2),
-        'rss_kb': mem_kb
-    }
+    # Fallback usando resource module (solo Unix)
+    if resource is not None:
+        mem_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return {
+            'rss_mb': round(mem_kb / 1024, 2),
+            'rss_kb': mem_kb
+        }
+
+    return {'rss_mb': 0.0, 'rss_kb': 0}
 
 
 def format_bytes(size: int) -> str:
@@ -154,6 +170,42 @@ def calculate_etag(file_path: Path) -> str:
     """Calcula ETag simple basado en contenido + modificación"""
     stat = file_path.stat()
     return f"{stat.st_size}-{stat.st_mtime}"
+
+
+# Lock para evitar escaneos concurrentes (el escaneo corre en un hilo aparte).
+_SCAN_LOCK = threading.Lock()
+
+
+def serialize_track(track: Dict[str, Any], include_lyrics: bool = False) -> Dict[str, Any]:
+    """
+    Prepara una pista para la API sin romper el formato existente.
+
+    - No envía la letra en listados masivos (ahorra RAM/ancho de banda).
+    - Expone has_lyrics / has_cover para que el cliente decida qué pedir.
+    """
+    data = dict(track)
+
+    lyrics = str(data.get("lyrics") or "")
+    if not include_lyrics:
+        data.pop("lyrics", None)
+    data["has_lyrics"] = bool(lyrics.strip())
+
+    cover_path = str(data.get("cover_path") or "").strip()
+    has_local_cover = bool(cover_path) and Path(cover_path).is_file()
+    data["has_cover"] = bool(has_local_cover or str(data.get("cover_url") or "").strip())
+
+    return data
+
+
+def get_serialized_tracks() -> list:
+    """Catálogo actual serializado y ordenado de forma estable."""
+    tracks = repository.get_all_tracks() or {}
+    result = [serialize_track(track) for track in tracks.values()]
+    result.sort(key=lambda item: (
+        str(item.get("artist") or "").lower(),
+        str(item.get("title") or "").lower(),
+    ))
+    return result
 
 
 # ==================== ENDPOINTS ====================
@@ -178,21 +230,37 @@ async def health_check():
             "rss_kb": mem['rss_kb']
         },
         "timestamp": datetime.utcnow().isoformat() + "Z",
-        "version": "1.0.0"
+        "version": "1.1.0"
     })
 
 
 @app.get("/api/home", tags=["Home"])
 async def get_home():
     """
-    Devuelve todas las canciones y playlists de Spufy.
+    Devuelve el catálogo de canciones.
+
+    Las playlists son gestionadas por el frontend. Para no romper la API
+    existente se expone una vista efímera "library" (solo lectura, no se
+    almacena en disco) con el catálogo completo.
     """
-    playlists = repository.get_home_playlists(limit=50)
-    tracks = repository.get_all_tracks()
+    tracks = get_serialized_tracks()
+
+    playlists = []
+    if tracks:
+        playlists.append({
+            "id": "library",
+            "title": "Biblioteca",
+            "description": f"{len(tracks)} canciones",
+            "cover_path": tracks[0].get("cover_path", "") or "",
+            "track_count": len(tracks),
+            "access_count": 0,
+            "first_track": tracks[0],
+            "tracks": tracks,
+        })
 
     return JSONResponse({
         "playlists": playlists,
-        "tracks": list(tracks.values()) if isinstance(tracks, dict) else tracks,
+        "tracks": tracks,
         "total": len(tracks),
         "timestamp": datetime.utcnow().isoformat() + "Z"
     })
@@ -201,28 +269,40 @@ async def get_home():
 @app.get("/api/playlists/{playlist_id}", tags=["Playlists"])
 async def get_playlist(playlist_id: str):
     """
-    Devuelve playlist completa con metadatos y lista de canciones
-    
-    Registra el acceso para actualizar la prioridad predictiva
+    Compatibilidad de lectura para clientes que ya usan esta ruta.
+
+    - El id especial "library" devuelve el catálogo actual (vista efímera).
+    - No se registran accesos ni se crean/modifican playlists en el servidor.
+    - Las playlists reales las gestiona el frontend.
     """
+    if playlist_id in ("library", "spufy-library"):
+        tracks = get_serialized_tracks()
+        return JSONResponse({
+            'id': 'library',
+            'title': 'Biblioteca',
+            'description': f'{len(tracks)} canciones',
+            'cover_path': tracks[0].get('cover_path', '') if tracks else '',
+            'track_count': len(tracks),
+            'tracks': tracks,
+            'created_at': None,
+            'timestamp': datetime.utcnow().isoformat() + "Z"
+        })
+
     playlist = repository.get_playlist_by_id(playlist_id)
-    
+
     if playlist is None:
         raise HTTPException(
             status_code=HTTP_404_NOT_FOUND,
             detail=f"Playlist {playlist_id} no encontrada"
         )
-    
-    # Registrar acceso
-    repository.record_playlist_access(playlist_id)
-    
+
     # Obtener metadatos completos de canciones
     tracks = []
     for track_id in playlist.get('tracks', []):
         track = repository.get_track_by_id(track_id)
         if track:
-            tracks.append(track)
-    
+            tracks.append(serialize_track(track))
+
     result = {
         'id': playlist.get('id'),
         'title': playlist.get('title'),
@@ -233,7 +313,7 @@ async def get_playlist(playlist_id: str):
         'created_at': playlist.get('created_at'),
         'timestamp': datetime.utcnow().isoformat() + "Z"
     }
-    
+
     return JSONResponse(result)
 
 
@@ -386,10 +466,19 @@ async def get_cover(
             detail=f"Track {track_id} no encontrado"
         )
     
-    cover_path = Path(track.get('cover_path', ''))
-    
-    if not cover_path.exists():
-        # Portada por defecto (generada o placeholder)
+    cover_value = str(track.get('cover_path') or '').strip()
+    cover_path = Path(cover_value) if cover_value else None
+
+    if cover_path is None or not cover_path.is_file():
+        # Si la descarga local falló pero tenemos URL oficial, redirigimos.
+        cover_url = str(track.get('cover_url') or '').strip()
+        if cover_url:
+            return RedirectResponse(
+                url=cover_url,
+                status_code=302,
+                headers={'Cache-Control': 'public, max-age=604800'}
+            )
+
         raise HTTPException(
             status_code=HTTP_404_NOT_FOUND,
             detail=f"Portada no disponible para track {track_id}"
@@ -422,58 +511,101 @@ async def get_cover(
     )
 
 
+@app.get("/api/lyrics/{track_id}", tags=["Lyrics"])
+async def get_lyrics(track_id: str):
+    """
+    Devuelve la letra asociada a una canción.
+
+    La letra se obtuvo automáticamente durante el escaneo. Si no existe,
+    se devuelve el campo vacío (nunca contenido inventado).
+    """
+    track = repository.get_track_by_id(track_id)
+
+    if track is None:
+        raise HTTPException(
+            status_code=HTTP_404_NOT_FOUND,
+            detail=f"Track {track_id} no encontrado"
+        )
+
+    lyrics = str(track.get('lyrics') or '')
+    return JSONResponse({
+        "track_id": track_id,
+        "available": bool(lyrics.strip()),
+        "lyrics": lyrics,
+        "source": track.get('lyrics_source', '') or '',
+        "timestamp": datetime.utcnow().isoformat() + "Z"
+    })
+
+
+def _perform_scan(folder_path: str) -> Dict[str, Any]:
+    """Ejecuta el escaneo en un hilo, serializando escaneos concurrentes."""
+    if not _SCAN_LOCK.acquire(blocking=False):
+        return {"busy": True}
+    try:
+        return repository.scan_music_folder(folder_path)
+    finally:
+        _SCAN_LOCK.release()
+
+
 @app.post("/api/scan", tags=["Admin"])
 async def scan_music(
     folder: str,
     token: Optional[str] = Header(None, alias="X-Scan-Token"),
     authorization: Optional[str] = Header(None, alias="Authorization")
 ):
-    # El resto de tu código original continúa aquí
     """
-    Escanea carpeta de música y actualiza almacenamiento
-    
+    Escanea una carpeta de música y actualiza el catálogo.
+
     Seguridad:
-    - Token en header 'X-Scan-Token' o 'Authorization: Bearer <token>'
-    - Carpeta configurable vía header 'PUFY_MUSIC_FOLDER' o parámetro
-    
-    El escaneo:
-    - Usa mutagen para extraer metadatos (muy ligero)
-    - Actualiza JSON de forma atómica
-    - Crea playlists por carpeta
+    - Token en header 'X-Scan-Token' o 'Authorization: Bearer <token>'.
+
+    Durante el escaneo, cada canción se reconoce automáticamente:
+    metadatos (mutagen), MusicBrainz y, si es necesario, AcoustID.
+    También se buscan portada y letra. Las playlists NO se crean ni se
+    almacenan en el backend.
     """
     # Verificar token
     token_valid = False
-    
+
     # Header X-Scan-Token
     if token and token == SCAN_TOKEN:
         token_valid = True
-    
+
     # Header Authorization: Bearer <token>
     if not token_valid and authorization:
         if authorization.startswith('Bearer '):
             auth_token = authorization[7:]
             if auth_token == SCAN_TOKEN:
                 token_valid = True
-    
+
     if not token_valid:
         raise HTTPException(
             status_code=401,
             detail="Token de escaneo inválido. Use X-Scan-Token o Authorization header"
         )
-    
+
     # Determinar carpeta
     scan_folder = folder or MUSIC_FOLDER
-    
+
     logger.info(f"Iniciando escaneo de: {scan_folder}")
-    
-    # Ejecutar escaneo
-    result = repository.scan_music_folder(scan_folder)
-    
+
+    # El escaneo es síncrono y usa red: se ejecuta en un hilo para no
+    # bloquear el event loop (streaming/health siguen respondiendo).
+    result = await run_in_threadpool(_perform_scan, scan_folder)
+
+    if result.get("busy"):
+        raise HTTPException(
+            status_code=409,
+            detail="Ya hay un escaneo en curso. Inténtalo de nuevo al terminar."
+        )
+
     return JSONResponse({
         "success": result['success'],
         "tracks_found": result['tracks_found'],
         "tracks_added": result['tracks_added'],
         "tracks_updated": result['tracks_updated'],
+        "tracks_enriched": result.get('tracks_enriched', 0),
+        "tracks_duplicated": result.get('tracks_duplicated', 0),
         "errors": result['errors'],
         "duration_seconds": result['duration_seconds'],
         "message": result['message'],

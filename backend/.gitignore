@@ -45,6 +45,9 @@ logs/
 *.tmp
 *.temp
 
+# Portadas descargadas automáticamente
+data/covers/
+
 # OS
 .DS_Store
 Thumbs.db

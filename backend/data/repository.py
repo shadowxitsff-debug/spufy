@@ -194,38 +194,6 @@ class JSONStorage:
                 reverse=True
             ))
 
-    def add_playlist(self, playlist: Dict[str, Any]) -> bool:
-        playlist_id = playlist.get("id")
-
-        if not playlist_id:
-            return False
-
-        with self._lock:
-            self._playlists_index[playlist_id] = playlist
-            return self._atomic_write(
-                self.playlists_file,
-                self._playlists_index
-            )
-
-    def update_playlist(self, playlist_id: str, playlist: Dict[str, Any]):
-        with self._lock:
-            if playlist_id not in self._playlists_index:
-                return False
-
-            self._playlists_index[playlist_id] = playlist
-
-            return self._atomic_write(
-                self.playlists_file,
-                self._playlists_index
-            )
-
-    def record_playlist_access(self, playlist_id: str):
-        with self._lock:
-            access = self._stats.setdefault("playlist_access", {})
-            access[playlist_id] = access.get(playlist_id, 0) + 1
-
-            return self._atomic_write(self.stats_file, self._stats)
-
     # STATS
 
     def get_stats(self):
@@ -254,30 +222,6 @@ class SpufyRepository:
 
     def get_all_playlists(self):
         return self.storage.get_all_playlists()
-
-    def get_home_playlists(self, limit: int = 10):
-        playlists = []
-        all_playlists = self.storage.get_all_playlists()
-        access = self.storage.get_stats().get("playlist_access", {})
-
-        for playlist_id, data in all_playlists.items():
-            track_ids = data.get("tracks", [])
-            first_track = (
-                self.storage.get_track(track_ids[0])
-                if track_ids else None
-            )
-
-            playlists.append({
-                "id": playlist_id,
-                "title": data.get("title"),
-                "description": data.get("description", ""),
-                "cover_path": data.get("cover_path", ""),
-                "track_count": len(track_ids),
-                "access_count": access.get(playlist_id, 0),
-                "first_track": first_track
-            })
-
-        return playlists[:limit]
 
     def stream_audio_segment(
         self,
@@ -347,14 +291,12 @@ class SpufyRepository:
         return scanner.scan_folder(folder_path)
 
     def shutdown(self):
+        # Persistimos solo catálogo y estadísticas.
+        # playlists.json queda intacto: el backend ya no administra playlists.
         with self.storage._lock:
             self.storage._atomic_write(
                 self.storage.tracks_file,
                 self.storage._tracks_index
-            )
-            self.storage._atomic_write(
-                self.storage.playlists_file,
-                self.storage._playlists_index
             )
             self.storage._atomic_write(
                 self.storage.stats_file,

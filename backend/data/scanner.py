@@ -10,17 +10,25 @@ import logging
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Any, Optional
+from typing import Dict, Any, Optional
+
+from .enrichment import TrackEnricher, find_duplicate_track
 
 logger = logging.getLogger(__name__)
 
 SUPPORTED_AUDIO = {'.mp3', '.flac', '.wav'}
 COVER_EXTENSIONS = {'.jpg', '.jpeg', '.png'}
 
-
-def generate_uuid() -> str:
-    import uuid
-    return str(uuid.uuid4())
+# Campos que genera el enriquecimiento. Nunca deben borrarse al reescanear
+# porque los tags del archivo no los contienen.
+ENRICHMENT_FIELDS = {
+    'cover_url', 'cover_source', 'cover_attempted',
+    'has_cover', 'has_lyrics',
+    'lyrics', 'lyrics_source', 'lyrics_attempted',
+    'enriched_at', 'recognized', 'recognition_source',
+    'recognition_confidence', 'musicbrainz_id',
+    'musicbrainz_release_id', 'acoustid_id', 'fingerprint_hash',
+}
 
 
 def utc_now() -> str:
@@ -28,9 +36,10 @@ def utc_now() -> str:
 
 
 class MusicScanner:
-    def __init__(self, repository):
+    def __init__(self, repository, enricher: Optional[TrackEnricher] = None):
         # Recibe directamente JSONStorage.
         self.repository = repository
+        self.enricher = enricher if enricher is not None else TrackEnricher()
         self.processed_count = 0
         self.errors_count = 0
 
@@ -77,6 +86,10 @@ class MusicScanner:
                 'year': str(year),
                 'file_path': str(audio_path.resolve()),
                 'cover_path': str(cover_path.resolve()) if cover_path else '',
+                'cover_url': '',
+                'has_cover': bool(cover_path),
+                'lyrics': '',
+                'lyrics_source': '',
                 'file_size': audio_path.stat().st_size,
                 'file_ext': ext,
                 'scan_timestamp': utc_now()
@@ -141,6 +154,8 @@ class MusicScanner:
             'tracks_found': 0,
             'tracks_added': 0,
             'tracks_updated': 0,
+            'tracks_enriched': 0,
+            'tracks_duplicated': 0,
             'errors': 0,
             'duration_seconds': 0,
             'message': ''
@@ -192,33 +207,66 @@ class MusicScanner:
             existing = existing_tracks.get(track_id)
 
             if existing:
-                # Compara los metadatos y actualiza si hubo cambios.
-                changed = any(
-                    existing.get(key) != metadata.get(key)
-                    for key in metadata
-                    if key != 'scan_timestamp'
-                )
+                # Fusiona los metadatos leídos con los ya almacenados.
+                merged = dict(existing)
+                changed = False
+
+                for key, value in metadata.items():
+                    if key == 'scan_timestamp':
+                        continue
+
+                    # Preserva siempre los datos de enriquecimiento ya guardados.
+                    if key in ENRICHMENT_FIELDS:
+                        continue
+
+                    # La carátula local solo se reemplaza si existe una nueva.
+                    if key == 'cover_path' and not value:
+                        continue
+
+                    if merged.get(key) != value:
+                        merged[key] = value
+                        changed = True
+
+                # Completa letra/portada/reconocimiento si faltaban.
+                if self.enricher.needs_enrichment(merged):
+                    enriched = self.enricher.enrich(merged)
+                    if enriched != merged:
+                        changed = True
+                    merged = enriched
+                    result['tracks_enriched'] += 1
 
                 if changed:
-                    self.repository.add_track(metadata)
+                    self.repository.add_track(merged)
                     result['tracks_updated'] += 1
                 else:
-                    # Conserva los metadatos existentes sin modificar
-                    # innecesariamente su fecha de escaneo.
-                    metadata = existing
+                    merged['scan_timestamp'] = existing.get('scan_timestamp')
+
+                metadata = merged
             else:
-                self.repository.add_track(metadata)
-                result['tracks_added'] += 1
+                # Canción nueva: reconocimiento, letra y portada automáticos.
+                if self.enricher.enabled:
+                    metadata = self.enricher.enrich(metadata)
+                    result['tracks_enriched'] += 1
+
+                # Evita registrar dos veces la misma canción con rutas distintas.
+                duplicate = find_duplicate_track(metadata, existing_tracks)
+                if duplicate is None:
+                    duplicate = find_duplicate_track(metadata, all_folder_tracks)
+
+                if duplicate is not None:
+                    result['tracks_duplicated'] += 1
+                    metadata = duplicate
+                else:
+                    self.repository.add_track(metadata)
+                    existing_tracks[track_id] = metadata
+                    result['tracks_added'] += 1
 
             # Incluye TODAS las canciones, nuevas o existentes.
             all_folder_tracks.append(metadata)
             self.processed_count += 1
 
-        # Crear o actualizar playlist incluso si todas las canciones
-        # ya existían en el repositorio.
-        if all_folder_tracks:
-            self._create_or_update_playlist(all_folder_tracks, folder)
-
+        # Las playlists son responsabilidad exclusiva del frontend.
+        # El backend no crea, modifica ni almacena playlists.
         self.repository.update_scan_timestamp()
 
         result['errors'] = max(result['errors'], self.errors_count)
@@ -228,72 +276,11 @@ class MusicScanner:
             f"Encontrados: {result['tracks_found']}, "
             f"Agregados: {result['tracks_added']}, "
             f"Actualizados: {result['tracks_updated']}, "
+            f"Enriquecidos: {result['tracks_enriched']}, "
+            f"Duplicados omitidos: {result['tracks_duplicated']}, "
             f"Total en carpeta: {len(all_folder_tracks)}, "
             f"Errores: {result['errors']}"
         )
 
         logger.info(result['message'])
         return result
-
-    def _create_or_update_playlist(
-        self,
-        tracks: List[Dict[str, Any]],
-        folder: Path
-    ):
-        """Crea o actualiza la playlist asociada a una carpeta."""
-
-        playlist_tracks = [track['id'] for track in tracks]
-
-        playlists = self.repository.get_all_playlists() or {}
-
-        if isinstance(playlists, list):
-            existing_playlist = next(
-                (
-                    playlist for playlist in playlists
-                    if playlist.get('scan_folder') == str(folder.resolve())
-                ),
-                None
-            )
-        else:
-            existing_playlist = next(
-                (
-                    playlist for playlist in playlists.values()
-                    if playlist.get('scan_folder') == str(folder.resolve())
-                ),
-                None
-            )
-
-        if existing_playlist:
-            playlist = dict(existing_playlist)
-            playlist.update({
-                'title': folder.name,
-                'description': f'Playlist creada automáticamente desde {folder.name}',
-                'tracks': playlist_tracks,
-                'scan_folder': str(folder.resolve()),
-                'updated_at': utc_now()
-            })
-            self.repository.add_playlist(playlist)
-            logger.info(
-                "Playlist actualizada: %s con %s canciones",
-                playlist['id'],
-                len(playlist_tracks)
-            )
-            return
-
-        playlist = {
-            'id': generate_uuid(),
-            'title': folder.name,
-            'description': f'Playlist creada automáticamente desde {folder.name}',
-            'cover_path': '',
-            'tracks': playlist_tracks,
-            'created_at': utc_now(),
-            'scan_folder': str(folder.resolve())
-        }
-
-        self.repository.add_playlist(playlist)
-
-        logger.info(
-            "Playlist creada: %s con %s canciones",
-            playlist['id'],
-            len(playlist_tracks)
-        )

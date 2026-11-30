@@ -709,23 +709,31 @@
     }
 
     function normalizeTrack(raw, playlistId = '', index = 0) {
-      const trackId = String(raw.track_id || raw.id || `${playlistId}-tr-${index}`).trim();
+      const safeRaw = (raw && typeof raw === 'object') ? raw : {};
+      const trackId = String(safeRaw.track_id || safeRaw.id || `${playlistId || 'pl'}-tr-${index}`).trim();
       const encodedId = encodeURIComponent(trackId);
-      const hasCoverField = raw.cover !== null && raw.cover !== false && raw.cover !== '' && raw.has_cover !== false;
+      const hasCoverField = safeRaw.cover !== null && safeRaw.cover !== false && safeRaw.cover !== '' && safeRaw.has_cover !== false;
       const coverPath = hasCoverField
-        ? resolveApiUrl(raw.cover, `/api/cover/${encodedId}`)
+        ? resolveApiUrl(safeRaw.cover, `/api/cover/${encodedId}`)
         : null;
-      const streamPath = resolveApiUrl(raw.stream_url || raw.streamUrl, `/api/stream/${encodedId}`);
+      const streamPath = resolveApiUrl(safeRaw.stream_url || safeRaw.streamUrl, `/api/stream/${encodedId}`);
+
+      const rawTitle = typeof safeRaw.title === 'string' ? safeRaw.title.trim() : '';
+      const rawName = typeof safeRaw.name === 'string' ? safeRaw.name.trim() : '';
+      const rawArtist = typeof safeRaw.artist === 'string' ? safeRaw.artist.trim() : '';
+      const rawArtists = typeof safeRaw.artists === 'string' ? safeRaw.artists.trim() : '';
+      const rawAlbum = typeof safeRaw.album === 'string' ? safeRaw.album.trim() : '';
+      const parsedDuration = Number(safeRaw.duration ?? safeRaw.duration_sec ?? 0);
 
       return {
         id: trackId,
         track_id: trackId,
-        playlistId: String(raw.playlist_id || playlistId || ''),
-        title: raw.title || raw.name || raw.filename || 'Pista sin título',
-        artist: raw.artist || raw.artists || 'Artista desconocido',
-        album: raw.album || 'Biblioteca',
-        duration: Number(raw.duration || raw.duration_sec || 0),
-        bpm: Number(raw.bpm || 118),
+        playlistId: String(safeRaw.playlist_id || playlistId || ''),
+        title: rawTitle || rawName || 'Sin título',
+        artist: rawArtist || rawArtists || 'Artista desconocido',
+        album: rawAlbum || 'Álbum desconocido',
+        duration: Number.isFinite(parsedDuration) && parsedDuration > 0 ? parsedDuration : 0,
+        bpm: Number.isFinite(Number(safeRaw.bpm)) && Number(safeRaw.bpm) > 0 ? Number(safeRaw.bpm) : 118,
         hasCover: Boolean(coverPath),
         coverUrl: coverPath,
         streamUrl: streamPath
@@ -733,34 +741,58 @@
     }
 
     function normalizePlaylist(raw, index = 0) {
+      const safeRaw = (raw && typeof raw === 'object') ? raw : {};
       const palette = COLOR_PALETTES[index % COLOR_PALETTES.length];
-      const plId = String(raw.playlist_id || raw.id || `pl-${index}`);
-      const rawTracks = Array.isArray(raw.tracks) ? raw.tracks : [];
-      const tracks = rawTracks.map((t, i) => normalizeTrack(t, plId, i));
+      const plId = String(safeRaw.playlist_id || safeRaw.id || `pl-${index}`);
+      const rawTracks = Array.isArray(safeRaw.tracks) ? safeRaw.tracks : [];
+      const tracks = [];
 
-      const rawFirst = raw.first_track || raw.preview_track || raw.firstTrack || null;
-      const firstTrack = rawFirst ? normalizeTrack(rawFirst, plId, 0) : (tracks[0] || null);
+      rawTracks.forEach((t, i) => {
+        try {
+          if (t && typeof t === 'object') {
+            tracks.push(normalizeTrack(t, plId, i));
+          }
+        } catch (_) {}
+      });
+
+      const rawFirst = safeRaw.first_track || safeRaw.preview_track || safeRaw.firstTrack || null;
+      let firstTrack = null;
+      if (rawFirst && typeof rawFirst === 'object') {
+        try {
+          firstTrack = normalizeTrack(rawFirst, plId, 0);
+        } catch (_) {}
+      }
+      if (!firstTrack && tracks.length > 0) {
+        firstTrack = tracks[0];
+      }
       if (!tracks.length && firstTrack) {
         tracks.push(firstTrack);
       }
 
-      const uniqueArtists = [...new Set(tracks.map(t => t.artist).filter(Boolean))];
-      const totalCount = Number(raw.track_count || raw.count || tracks.length || 0);
-      const trackWithCover = tracks.find(t => t.hasCover && !missingCovers.has(t.id));
+      const uniqueArtists = [...new Set(tracks.map(t => t && t.artist).filter(Boolean))];
+      const rawCount = Number(safeRaw.track_count ?? safeRaw.count ?? tracks.length ?? 0);
+      const totalCount = Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : tracks.length;
+      const trackWithCover = tracks.find(t => t && t.hasCover && !missingCovers.has(t.id));
+      const rawTitle = typeof safeRaw.title === 'string' ? safeRaw.title.trim() : '';
+      const rawName = typeof safeRaw.name === 'string' ? safeRaw.name.trim() : '';
 
       return {
         id: plId,
-        title: raw.title || raw.name || 'Lista de reproducción',
-        subtitle: raw.subtitle || raw.description || `${totalCount} ${totalCount === 1 ? 'canción' : 'canciones'}`,
-        artistsSummary: uniqueArtists.length ? uniqueArtists.slice(0, 4).join(', ') : (raw.artist || 'Tu biblioteca'),
-        category: (raw.category || raw.genre || 'all').toLowerCase(),
+        title: rawTitle || rawName || 'Sin título',
+        subtitle: (typeof safeRaw.subtitle === 'string' && safeRaw.subtitle.trim())
+          || (typeof safeRaw.description === 'string' && safeRaw.description.trim())
+          || `${totalCount} ${totalCount === 1 ? 'canción' : 'canciones'}`,
+        artistsSummary: uniqueArtists.length
+          ? uniqueArtists.slice(0, 4).join(', ')
+          : ((typeof safeRaw.artist === 'string' && safeRaw.artist.trim()) || 'Artista desconocido'),
+        category: String(safeRaw.category || safeRaw.genre || 'all').toLowerCase(),
         coverType: palette.coverType,
-        pinned: Boolean(raw.pinned || index < 2),
+        pinned: Boolean(safeRaw.pinned || index < 2),
         miniTint: palette.miniTint,
         colors: palette.colors,
         trackCount: totalCount,
         firstTrack: firstTrack,
-        coverTrackId: trackWithCover ? trackWithCover.id : (raw.cover_track_id || null),
+        coverTrackId: trackWithCover ? trackWithCover.id : (safeRaw.cover_track_id || null),
         tracks: tracks,
         loadedFull: rawTracks.length > 0
       };
@@ -851,20 +883,27 @@
 
       if (Array.isArray(extraRawTracks)) {
         extraRawTracks.forEach((raw, idx) => {
-          const plId = String(raw.playlist_id || (PLAYLISTS[0] && PLAYLISTS[0].id) || '');
-          const tr = normalizeTrack(raw, plId, idx);
-          if (!map.has(tr.id)) {
-            const ownerPl = PLAYLISTS.find(p => p.id === tr.playlistId);
-            map.set(tr.id, { ...tr, playlistTitle: ownerPl ? ownerPl.title : 'Biblioteca' });
-          }
+          try {
+            if (!raw || typeof raw !== 'object') return;
+            const plId = String(raw.playlist_id || (PLAYLISTS[0] && PLAYLISTS[0].id) || '');
+            const tr = normalizeTrack(raw, plId, idx);
+            if (!map.has(tr.id)) {
+              const ownerPl = PLAYLISTS.find(p => p && p.id === tr.playlistId);
+              map.set(tr.id, { ...tr, playlistTitle: (ownerPl && ownerPl.title) || 'Sin título' });
+            }
+          } catch (_) {}
         });
       }
 
-      PLAYLISTS.forEach(pl => {
+      (Array.isArray(PLAYLISTS) ? PLAYLISTS : []).forEach(pl => {
+        if (!pl || !Array.isArray(pl.tracks)) return;
         pl.tracks.forEach(tr => {
-          if (!map.has(tr.id)) {
-            map.set(tr.id, { ...tr, playlistId: tr.playlistId || pl.id, playlistTitle: pl.title });
-          }
+          try {
+            if (!tr || !tr.id) return;
+            if (!map.has(tr.id)) {
+              map.set(tr.id, { ...tr, playlistId: tr.playlistId || pl.id, playlistTitle: pl.title || 'Sin título' });
+            }
+          } catch (_) {}
         });
       });
 
@@ -872,16 +911,19 @@
     }
 
     async function hydrateAllCatalogTracks(homeDirectTracks = []) {
-      // Recorre todas las playlists devueltas por /api/home y consulta /api/playlists/{playlist_id}
-      // para obtener la colección completa de canciones reales
-      const pendingPlaylists = PLAYLISTS.filter(pl => !pl.loadedFull && pl.id !== '__favorites__');
+      const pendingPlaylists = PLAYLISTS.filter(pl => pl && !pl.loadedFull && pl.id !== '__favorites__');
       for (const pl of pendingPlaylists) {
-        await fetchFullPlaylist(pl.id, true);
+        try {
+          await fetchFullPlaylist(pl.id, true);
+        } catch (_) {}
       }
 
       rebuildCatalogTracks(homeDirectTracks);
-      if (PLAYLISTS.length > 0 && !state.currentTrack && state.catalogTracks.length > 0) {
+      if (!state.currentTrack && state.catalogTracks.length > 0) {
         state.currentTrack = state.catalogTracks[0];
+        if (!state.currentPlaylist && PLAYLISTS.length > 0) {
+          state.currentPlaylist = PLAYLISTS[0];
+        }
         updatePlayerUI();
       }
       renderAppView();
@@ -893,28 +935,48 @@
       const base = getApiBaseUrl();
 
       try {
-        // 1. GET /api/health -> Estado del servidor
-        const healthResp = await fetch(`${base}/api/health`, {
-          headers: getAuthHeaders(false)
-        });
-        if (!healthResp.ok) throw new Error(`HTTP ${healthResp.status}`);
+        try {
+          const healthResp = await fetch(`${base}/api/health`, {
+            headers: getAuthHeaders(false)
+          });
+          if (!healthResp.ok) {
+            state.isConnected = false;
+          }
+        } catch (_) {
+          state.isConnected = false;
+        }
 
-        // 2. GET /api/home -> Canciones y playlists
         const homeResp = await fetch(`${base}/api/home`, {
           headers: getAuthHeaders(false)
         });
         if (!homeResp.ok) throw new Error(`HTTP ${homeResp.status}`);
 
         const data = await homeResp.json();
+        if (!data || typeof data !== 'object') {
+          throw new Error('Respuesta inválida');
+        }
+
         const rawList = Array.isArray(data)
           ? data
-          : (data.playlists || data.items || data.data || []);
+          : (Array.isArray(data.playlists) ? data.playlists : (Array.isArray(data.items) ? data.items : (Array.isArray(data.data) ? data.data : [])));
 
         const homeDirectTracks = !Array.isArray(data)
-          ? (data.tracks || data.songs || data.all_tracks || data.recent_tracks || [])
+          ? (Array.isArray(data.tracks) ? data.tracks
+            : (Array.isArray(data.songs) ? data.songs
+              : (Array.isArray(data.all_tracks) ? data.all_tracks
+                : (Array.isArray(data.recent_tracks) ? data.recent_tracks : []))))
           : [];
 
-        PLAYLISTS = rawList.map((item, idx) => normalizePlaylist(item, idx));
+        const safePlaylists = [];
+        rawList.forEach((item, idx) => {
+          try {
+            if (item && typeof item === 'object') {
+              safePlaylists.push(normalizePlaylist(item, idx));
+            }
+          } catch (_) {}
+        });
+
+        PLAYLISTS = safePlaylists;
         state.isConnected = true;
         state.isLoading = false;
         rebuildCatalogTracks(homeDirectTracks);
@@ -926,7 +988,9 @@
           if (!state.currentTrack && state.catalogTracks.length > 0) {
             state.currentTrack = state.catalogTracks[0];
           }
-          PLAYLISTS.slice(0, 3).forEach(pl => clientCache.preparePlaylist(pl.id));
+          PLAYLISTS.slice(0, 3).forEach(pl => {
+            try { clientCache.preparePlaylist(pl.id); } catch (_) {}
+          });
         } else if (state.catalogTracks.length > 0 && !state.currentTrack) {
           state.currentTrack = state.catalogTracks[0];
         }
@@ -935,7 +999,7 @@
         renderAppView();
         await hydrateAllCatalogTracks(homeDirectTracks);
         return true;
-      } catch (err) {
+      } catch (_) {
         state.isConnected = false;
         state.isLoading = false;
         updatePlayerUI();
@@ -945,28 +1009,43 @@
     }
 
     async function fetchFullPlaylist(playlistId, silentError = false) {
-      const idx = PLAYLISTS.findIndex(p => p.id === playlistId);
+      const idx = PLAYLISTS.findIndex(p => p && p.id === playlistId);
       if (idx === -1) return null;
       const base = getApiBaseUrl();
 
       try {
-        // GET /api/playlists/{playlist_id} -> get_playlist_by_id + record_playlist_access
         const resp = await fetch(`${base}/api/playlists/${encodeURIComponent(playlistId)}`, {
           headers: getAuthHeaders(false)
         });
         if (!resp.ok) {
-          if (!silentError) showToast(`No se pudo cargar la playlist (${resp.status})`);
+          PLAYLISTS[idx] = {
+            ...PLAYLISTS[idx],
+            tracks: Array.isArray(PLAYLISTS[idx].tracks) ? PLAYLISTS[idx].tracks : [],
+            loadedFull: true
+          };
+          if (!silentError) showToast('Playlist no disponible');
           return PLAYLISTS[idx];
         }
         const raw = await resp.json();
-        const payload = raw.playlist ? { ...raw.playlist, tracks: raw.tracks || raw.playlist.tracks } : raw;
+        if (!raw || typeof raw !== 'object') {
+          PLAYLISTS[idx] = { ...PLAYLISTS[idx], tracks: [], loadedFull: true };
+          return PLAYLISTS[idx];
+        }
+        const payload = raw.playlist && typeof raw.playlist === 'object'
+          ? { ...raw.playlist, tracks: Array.isArray(raw.tracks) ? raw.tracks : (Array.isArray(raw.playlist.tracks) ? raw.playlist.tracks : []) }
+          : raw;
         const updated = normalizePlaylist(payload, idx);
         updated.loadedFull = true;
         PLAYLISTS[idx] = updated;
         rebuildCatalogTracks();
         return updated;
       } catch (_) {
-        if (!silentError) showToast('Error de red al cargar la playlist');
+        PLAYLISTS[idx] = {
+          ...PLAYLISTS[idx],
+          tracks: Array.isArray(PLAYLISTS[idx].tracks) ? PLAYLISTS[idx].tracks : [],
+          loadedFull: true
+        };
+        if (!silentError) showToast('No se pudo cargar la playlist');
         return PLAYLISTS[idx];
       }
     }
@@ -1127,32 +1206,19 @@
     }
 
     function handleCoverError(imgEl, trackId) {
-      if (trackId) missingCovers.add(trackId);
-      if (imgEl) imgEl.remove();
+      if (trackId) missingCovers.add(String(trackId));
+      if (imgEl && imgEl.parentNode) {
+        imgEl.remove();
+      }
     }
 
-    function renderCover(playlist, overrideTrackId = null, overlayText = '') {
-      const targetTrackId = overrideTrackId || (playlist && playlist.coverTrackId);
-      const trackObj = targetTrackId ? state.catalogTracks.find(t => t.id === targetTrackId) : null;
-      const paletteInfo = overrideTrackId
-        ? getPaletteForId(overrideTrackId, playlist)
-        : ((playlist && playlist.colors) ? playlist : getPaletteForId('default'));
-      const [c1, c2, c3] = paletteInfo.colors;
-      const coverType = paletteInfo.coverType || 'aurora';
+    function renderDefaultCoverArtwork(colors, coverType) {
+      const [c1, c2, c3] = Array.isArray(colors) && colors.length >= 3
+        ? colors
+        : ['#06b6d4', '#3b82f6', '#8b5cf6'];
 
-      const shouldTryImg = Boolean(
-        targetTrackId &&
-        !missingCovers.has(targetTrackId) &&
-        (!trackObj || trackObj.hasCover)
-      );
-      const base = getApiBaseUrl();
-      const coverSrc = shouldTryImg
-        ? resolveApiUrl(trackObj && trackObj.coverUrl, `/api/cover/${encodeURIComponent(targetTrackId)}`)
-        : '';
-
-      let animatedArtwork = '';
       if (coverType === 'vinyl') {
-        animatedArtwork = `
+        return `
           <div class="relative w-full h-full flex items-center justify-center overflow-hidden" style="background: linear-gradient(135deg, ${c1}, ${c2});">
             <div class="vinyl-disc w-[78%] h-[78%] rounded-full bg-neutral-950 border border-white/25 flex items-center justify-center shadow-lg">
               <div class="w-[62%] h-[62%] rounded-full border border-white/10 flex items-center justify-center">
@@ -1162,8 +1228,9 @@
               </div>
             </div>
           </div>`;
-      } else if (coverType === 'solar') {
-        animatedArtwork = `
+      }
+      if (coverType === 'solar') {
+        return `
           <div class="relative w-full h-full flex items-center justify-center overflow-hidden" style="background: linear-gradient(135deg, ${c1}, ${c3});">
             <div class="cover-pulse-ring absolute w-[84%] h-[84%] rounded-full border-2 border-white/30"></div>
             <div class="cover-pulse-ring absolute w-[54%] h-[54%] rounded-full border border-white/55" style="animation-delay: 0.2s;"></div>
@@ -1171,29 +1238,49 @@
               <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
             </svg>
           </div>`;
-      } else {
-        animatedArtwork = `
-          <div class="relative w-full h-full flex items-center justify-center overflow-hidden" style="background: #0d111a;">
-            <div class="cover-orb-1 absolute -top-2 -left-2 w-[78%] h-[78%] rounded-full opacity-90" style="background:${c1}; filter: blur(10px);"></div>
-            <div class="cover-orb-2 absolute -bottom-2 -right-2 w-[78%] h-[78%] rounded-full opacity-85" style="background:${c2}; filter: blur(10px);"></div>
-            <svg class="relative z-[5] w-5 h-5 text-white/75 drop-shadow" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
-            </svg>
-          </div>`;
       }
+      return `
+        <div class="relative w-full h-full flex items-center justify-center overflow-hidden" style="background: #0d111a;">
+          <div class="cover-orb-1 absolute -top-2 -left-2 w-[78%] h-[78%] rounded-full opacity-90" style="background:${c1}; filter: blur(10px);"></div>
+          <div class="cover-orb-2 absolute -bottom-2 -right-2 w-[78%] h-[78%] rounded-full opacity-85" style="background:${c2}; filter: blur(10px);"></div>
+          <svg class="relative z-[5] w-5 h-5 text-white/75 drop-shadow" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+          </svg>
+        </div>`;
+    }
 
+    function renderCover(playlist, overrideTrackId = null, overlayText = '') {
+      const safePlaylist = (playlist && typeof playlist === 'object') ? playlist : null;
+      const targetTrackId = overrideTrackId || (safePlaylist && safePlaylist.coverTrackId) || null;
+      const trackObj = targetTrackId ? state.catalogTracks.find(t => t && t.id === targetTrackId) : null;
+      const paletteInfo = targetTrackId
+        ? getPaletteForId(targetTrackId, safePlaylist)
+        : ((safePlaylist && Array.isArray(safePlaylist.colors)) ? safePlaylist : getPaletteForId('default'));
+
+      const defaultArtwork = renderDefaultCoverArtwork(paletteInfo.colors, paletteInfo.coverType || 'aurora');
+
+      const shouldTryImg = Boolean(
+        targetTrackId &&
+        !missingCovers.has(String(targetTrackId)) &&
+        (!trackObj || trackObj.hasCover)
+      );
+      const coverSrc = shouldTryImg
+        ? resolveApiUrl(trackObj && trackObj.coverUrl, `/api/cover/${encodeURIComponent(targetTrackId)}`)
+        : '';
+
+      const safeEscapedId = String(targetTrackId || '').replace(/'/g, "\\'");
       const realImgTag = coverSrc ? `
         <img
           src="${coverSrc}"
           alt=""
           loading="lazy"
-          onerror="handleCoverError(this, '${targetTrackId}')"
+          onerror="handleCoverError(this, '${safeEscapedId}')"
           class="absolute inset-0 w-full h-full object-cover z-10"
         />` : '';
 
       return `
         <div class="relative w-full h-full overflow-hidden">
-          ${animatedArtwork}
+          ${defaultArtwork}
           ${realImgTag}
           ${overlayText ? `
             <div class="absolute inset-x-0 bottom-0 z-20 p-2.5 bg-gradient-to-t from-black/85 via-black/40 to-transparent">
