@@ -592,7 +592,20 @@ async def scan_music(
 
     # El escaneo es síncrono y usa red: se ejecuta en un hilo para no
     # bloquear el event loop (streaming/health siguen respondiendo).
-    result = await run_in_threadpool(_perform_scan, scan_folder)
+    try:
+        result = await run_in_threadpool(_perform_scan, scan_folder)
+    except RuntimeError as exc:
+        # Ocurre si el sistema limita los hilos/procesos del usuario
+        # (por ejemplo, LimitNPROC demasiado bajo en systemd). En ese caso
+        # ejecutamos el escaneo en el event loop para no devolver un 500.
+        if "can't start new thread" not in str(exc).lower():
+            raise
+        logger.warning(
+            "No se pudo crear un hilo para el escaneo (%s). "
+            "Ejecutando en el event loop; revisa LimitNPROC/TasksMax.",
+            exc,
+        )
+        result = _perform_scan(scan_folder)
 
     if result.get("busy"):
         raise HTTPException(

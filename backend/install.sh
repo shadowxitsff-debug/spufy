@@ -20,7 +20,6 @@ fi
 PUFY_USER="spufy"
 PUFY_DIR="/opt/spufy"
 MUSIC_DIR="/var/music"
-SCAN_TOKEN=$(openssl rand -hex 32)
 
 echo "[1/8] Creando usuario dedicado..."
 if ! id "$PUFY_USER" &>/dev/null; then
@@ -61,15 +60,13 @@ echo ""
 echo "[7/8] Instalando servicio systemd..."
 cp "$PUFY_DIR/spufy.service" /etc/systemd/system/
 
-# Actualizar token en el servicio
-sed -i "s|Environment=PUFY_SCAN_TOKEN=TU_TOKEN_SEGURO_AQUI|Environment=PUFY_SCAN_TOKEN=$SCAN_TOKEN|" /etc/systemd/system/spufy.service
-
 systemctl daemon-reload
 systemctl enable spufy
 
 echo ""
-echo "[8/8] Iniciando servicio..."
-systemctl start spufy
+echo "[8/8] Reiniciando servicio..."
+# `restart` aplica la nueva unit aunque el servicio ya estuviera activo.
+systemctl restart spufy
 
 echo ""
 echo "=========================================="
@@ -80,7 +77,7 @@ echo "Configuración:"
 echo "  - Puerto: 8000"
 echo "  - IP: 0.0.0.0"
 echo "  - Música: $MUSIC_DIR"
-echo "  - Token Scan: $SCAN_TOKEN"
+echo "  - Token Scan: no requerido"
 echo ""
 echo "Comandos útiles:"
 echo "  systemctl status spufy     # Ver estado"
@@ -88,7 +85,7 @@ echo "  systemctl restart spufy    # Reiniciar"
 echo "  journalctl -u spufy -f     # Ver logs en tiempo real"
 echo ""
 echo "Para escanear música:"
-echo "  curl -X POST \"http://localhost:8000/api/scan?folder=$MUSIC_DIR\" -H \"X-Scan-Token: $SCAN_TOKEN\""
+echo "  curl -X POST \"http://localhost:8000/api/scan?folder=$MUSIC_DIR\""
 echo ""
 
 # Preguntar si escanear ahora
@@ -96,8 +93,7 @@ read -p "¿Desea escanear la carpeta de música ahora? (s/n): " -n 1 -r
 echo ""
 if [[ $REPLY =~ ^[Ss]$ ]]; then
     echo "Escaneeando..."
-    curl -s -X POST "http://localhost:8000/api/scan?folder=$MUSIC_DIR" \
-        -H "X-Scan-Token: $SCAN_TOKEN" | python3 -m json.tool
+    curl -s -X POST "http://localhost:8000/api/scan?folder=$MUSIC_DIR" | python3 -m json.tool
 fi
 
 echo ""

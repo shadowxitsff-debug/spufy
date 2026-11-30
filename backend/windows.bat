@@ -65,21 +65,11 @@ if not defined PYTHON (
 %PYTHON% --version
 
 :: ==========================================
-:: 3. GENERAR TOKEN
+:: 3. CONFIGURACION INICIAL
 :: ==========================================
 
 echo.
-echo [3/8] Generando token seguro...
-
-for /f "delims=" %%T in ('%PYTHON% -c "import secrets; print(secrets.token_hex(32))"') do set "SCAN_TOKEN=%%T"
-
-if not defined SCAN_TOKEN (
-    echo ERROR: No se pudo generar el token.
-    pause
-    exit /b 1
-)
-
-echo Token generado correctamente.
+echo [3/8] Configurando escaneo sin token...
 
 :: ==========================================
 :: 4. CREAR DIRECTORIOS
@@ -173,7 +163,6 @@ echo [7/8] Guardando configuracion...
     echo PUFY_HOST=0.0.0.0
     echo PUFY_PORT=%PORT%
     echo PUFY_MUSIC_FOLDER=%MUSIC_DIR%
-    echo PUFY_SCAN_TOKEN=%SCAN_TOKEN%
 ) > "%PUFY_DIR%\.env"
 
 if errorlevel 1 (
@@ -190,7 +179,6 @@ if errorlevel 1 (
     echo set "PUFY_HOST=0.0.0.0"
     echo set "PUFY_PORT=%PORT%"
     echo set "PUFY_MUSIC_FOLDER=%MUSIC_DIR%"
-    echo set "PUFY_SCAN_TOKEN=%SCAN_TOKEN%"
     echo "%VENV_PYTHON%" main.py
     echo pause
 ) > "%PUFY_DIR%\start.bat"
@@ -217,10 +205,7 @@ echo Directorio: %PUFY_DIR%
 echo Musica:     %MUSIC_DIR%
 echo Puerto:     %PORT%
 echo.
-echo Token de escaneo:
-echo %SCAN_TOKEN%
-echo.
-echo Guarda este token. No lo compartas.
+echo Escaneo: sin token
 echo.
 
 :: ==========================================
@@ -275,7 +260,7 @@ if /i "%SCAN_NOW%"=="S" (
     echo.
     echo Escaneando musica...
 
-    "%VENV_PYTHON%" -c "import urllib.request,urllib.parse,os; u='http://127.0.0.1:%PORT%/api/scan?'+urllib.parse.urlencode({'folder':r'%MUSIC_DIR%'}); r=urllib.request.Request(u,headers={'X-Scan-Token':r'%SCAN_TOKEN%'},method='POST'); print(urllib.request.urlopen(r,timeout=300).read().decode())"
+    "%VENV_PYTHON%" -c "import urllib.request,urllib.parse; u='http://127.0.0.1:%PORT%/api/scan?'+urllib.parse.urlencode({'folder':r'%MUSIC_DIR%'}); r=urllib.request.Request(u,method='POST'); print(urllib.request.urlopen(r,timeout=300).read().decode())"
 
     if errorlevel 1 (
         echo.

@@ -25,8 +25,11 @@ MemoryHigh=200M
 # Límite de CPU (50% para no saturar)
 CPUQuota=50%
 
-# Límite de procesos (nada de background)
-LimitNPROC=5
+# Límite de procesos/hilos. En Linux cada hilo cuenta como proceso, así que
+# un valor bajo (5) impide que Python cree hilos y provoca el error
+# "can't start new thread" en el escaneo. 128 deja margen al pool de Uvicorn.
+LimitNPROC=128
+TasksMax=128
 
 # Variables de entorno
 Environment=PUFY_HOST=0.0.0.0
