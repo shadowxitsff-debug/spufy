@@ -829,13 +829,10 @@
           if (targetTrack.hasCover && !missingCovers.has(targetTrack.id)) {
             fetch(`${base}/api/cover/${encodeURIComponent(targetTrack.id)}`, {
               headers: getAuthHeaders(false)
-            }).then(r => {
-              if (!r.ok) missingCovers.add(targetTrack.id);
-            }).catch(() => {
-              missingCovers.add(targetTrack.id);
-            });
+            }).then(res => {
+              if (!res.ok) missingCovers.add(targetTrack.id);
+            }).catch(() => {});
           }
-
           fetch(`${base}/api/stream/${encodeURIComponent(targetTrack.id)}`, {
             headers: {
               ...getAuthHeaders(false),
@@ -849,8 +846,20 @@
 
     const clientCache = new SpufyClientCache();
 
-    function rebuildCatalogTracks() {
+    function rebuildCatalogTracks(extraRawTracks = []) {
       const map = new Map();
+
+      if (Array.isArray(extraRawTracks)) {
+        extraRawTracks.forEach((raw, idx) => {
+          const plId = String(raw.playlist_id || (PLAYLISTS[0] && PLAYLISTS[0].id) || '');
+          const tr = normalizeTrack(raw, plId, idx);
+          if (!map.has(tr.id)) {
+            const ownerPl = PLAYLISTS.find(p => p.id === tr.playlistId);
+            map.set(tr.id, { ...tr, playlistTitle: ownerPl ? ownerPl.title : 'Biblioteca' });
+          }
+        });
+      }
+
       PLAYLISTS.forEach(pl => {
         pl.tracks.forEach(tr => {
           if (!map.has(tr.id)) {
@@ -858,38 +867,24 @@
           }
         });
       });
+
       state.catalogTracks = Array.from(map.values());
     }
 
-    async function hydrateAllCatalogTracks() {
-      const base = getApiBaseUrl();
-      try {
-        const tracksResp = await fetch(`${base}/api/tracks?limit=200&offset=0`, {
-          headers: getAuthHeaders(false)
-        });
-        if (tracksResp.ok) {
-          const data = await tracksResp.json();
-          const list = Array.isArray(data) ? data : (data.tracks || data.items || []);
-          if (list.length > 0) {
-            const defaultPlId = (PLAYLISTS[0] && PLAYLISTS[0].id) || 'all';
-            state.catalogTracks = list.map((t, i) => normalizeTrack(t, t.playlist_id || defaultPlId, i));
-            if (state.activeTab === 'home' || state.activeTab === 'search') {
-              renderAppView();
-            }
-            return;
-          }
-        }
-      } catch (_) {}
-
-      for (const pl of PLAYLISTS) {
-        if (!pl.loadedFull) {
-          await fetchFullPlaylist(pl.id);
-          rebuildCatalogTracks();
-          if (state.activeTab === 'home' || state.activeTab === 'search') {
-            renderAppView();
-          }
-        }
+    async function hydrateAllCatalogTracks(homeDirectTracks = []) {
+      // Recorre todas las playlists devueltas por /api/home y consulta /api/playlists/{playlist_id}
+      // para obtener la colección completa de canciones reales
+      const pendingPlaylists = PLAYLISTS.filter(pl => !pl.loadedFull && pl.id !== '__favorites__');
+      for (const pl of pendingPlaylists) {
+        await fetchFullPlaylist(pl.id, true);
       }
+
+      rebuildCatalogTracks(homeDirectTracks);
+      if (PLAYLISTS.length > 0 && !state.currentTrack && state.catalogTracks.length > 0) {
+        state.currentTrack = state.catalogTracks[0];
+        updatePlayerUI();
+      }
+      renderAppView();
     }
 
     async function fetchHomeFromServer(silent = false) {
@@ -898,37 +893,47 @@
       const base = getApiBaseUrl();
 
       try {
+        // 1. GET /api/health -> Estado del servidor
         const healthResp = await fetch(`${base}/api/health`, {
           headers: getAuthHeaders(false)
         });
         if (!healthResp.ok) throw new Error(`HTTP ${healthResp.status}`);
 
+        // 2. GET /api/home -> Canciones y playlists
         const homeResp = await fetch(`${base}/api/home`, {
           headers: getAuthHeaders(false)
         });
         if (!homeResp.ok) throw new Error(`HTTP ${homeResp.status}`);
 
         const data = await homeResp.json();
-        const rawList = Array.isArray(data) ? data : (data.playlists || data.items || []);
+        const rawList = Array.isArray(data)
+          ? data
+          : (data.playlists || data.items || data.data || []);
+
+        const homeDirectTracks = !Array.isArray(data)
+          ? (data.tracks || data.songs || data.all_tracks || data.recent_tracks || [])
+          : [];
 
         PLAYLISTS = rawList.map((item, idx) => normalizePlaylist(item, idx));
         state.isConnected = true;
         state.isLoading = false;
-        rebuildCatalogTracks();
+        rebuildCatalogTracks(homeDirectTracks);
 
         if (PLAYLISTS.length > 0) {
           if (!state.currentPlaylist) {
             state.currentPlaylist = PLAYLISTS[0];
           }
-          if (!state.currentTrack && PLAYLISTS[0].tracks.length > 0) {
-            state.currentTrack = PLAYLISTS[0].tracks[0];
+          if (!state.currentTrack && state.catalogTracks.length > 0) {
+            state.currentTrack = state.catalogTracks[0];
           }
           PLAYLISTS.slice(0, 3).forEach(pl => clientCache.preparePlaylist(pl.id));
+        } else if (state.catalogTracks.length > 0 && !state.currentTrack) {
+          state.currentTrack = state.catalogTracks[0];
         }
 
         updatePlayerUI();
         renderAppView();
-        hydrateAllCatalogTracks();
+        await hydrateAllCatalogTracks(homeDirectTracks);
         return true;
       } catch (err) {
         state.isConnected = false;
@@ -939,27 +944,29 @@
       }
     }
 
-    async function fetchFullPlaylist(playlistId) {
+    async function fetchFullPlaylist(playlistId, silentError = false) {
       const idx = PLAYLISTS.findIndex(p => p.id === playlistId);
       if (idx === -1) return null;
       const base = getApiBaseUrl();
 
       try {
+        // GET /api/playlists/{playlist_id} -> get_playlist_by_id + record_playlist_access
         const resp = await fetch(`${base}/api/playlists/${encodeURIComponent(playlistId)}`, {
           headers: getAuthHeaders(false)
         });
         if (!resp.ok) {
-          showToast(`No se pudo cargar la playlist (${resp.status})`);
+          if (!silentError) showToast(`No se pudo cargar la playlist (${resp.status})`);
           return PLAYLISTS[idx];
         }
         const raw = await resp.json();
-        const updated = normalizePlaylist(raw, idx);
+        const payload = raw.playlist ? { ...raw.playlist, tracks: raw.tracks || raw.playlist.tracks } : raw;
+        const updated = normalizePlaylist(payload, idx);
         updated.loadedFull = true;
         PLAYLISTS[idx] = updated;
         rebuildCatalogTracks();
         return updated;
       } catch (_) {
-        showToast('Error de red al cargar la playlist');
+        if (!silentError) showToast('Error de red al cargar la playlist');
         return PLAYLISTS[idx];
       }
     }
@@ -1390,7 +1397,7 @@
 
         const filteredPlaylists = PLAYLISTS;
         const quickGrid = filteredPlaylists.slice(0, 6);
-        const allSongsPreview = state.catalogTracks.slice(0, 12);
+        const allCatalogSongs = state.catalogTracks;
         const recentList = state.recentTracks
           .map(id => state.catalogTracks.find(t => t.id === id))
           .filter(Boolean)
@@ -1492,15 +1499,15 @@
             </section>
           ` : ''}
 
-          <!-- 3. TODAS LAS CANCIONES -->
-          ${state.activeFilter !== 'playlists' && allSongsPreview.length ? `
+          <!-- 3. TODAS LAS CANCIONES (Catálogo completo de tracks.json) -->
+          ${state.activeFilter !== 'playlists' && allCatalogSongs.length ? `
             <section class="space-y-3">
               <div class="flex items-center justify-between">
                 <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">Todas las canciones</h2>
-                <span class="text-xs font-medium text-white/55">${state.catalogTracks.length} pistas</span>
+                <span class="text-xs font-medium text-white/55">${allCatalogSongs.length} ${allCatalogSongs.length === 1 ? 'pista' : 'pistas'}</span>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                ${allSongsPreview.map((tr, idx) => {
+                ${allCatalogSongs.map((tr, idx) => {
                   const ownerPl = PLAYLISTS.find(p => p.id === tr.playlistId) || PLAYLISTS[0];
                   return renderTrackItem(ownerPl, tr, idx);
                 }).join('')}
@@ -2376,36 +2383,6 @@
           showToast('Biblioteca actualizada');
         } catch (err) {
           resBox.textContent = `Error al sincronizar (${err.message || 'verifica el token y la ruta'}).`;
-        }
-      });
-
-      document.getElementById('btnScanLibrary').addEventListener('click', async () => {
-        const urlVal = document.getElementById('backendUrlInput').value.trim().replace(/\/+$/, '') || state.backendUrl;
-        const folderVal = document.getElementById('musicFolderInput').value.trim() || state.musicFolder || '/var/music';
-        const tokenVal = document.getElementById('backendTokenInput').value.trim() || state.backendToken;
-        const resBox = document.getElementById('backendTestResult');
-
-        state.backendUrl = urlVal;
-        state.musicFolder = folderVal;
-        state.backendToken = tokenVal;
-        localStorage.setItem('spufy_backend_url', urlVal);
-        localStorage.setItem('spufy_music_folder', folderVal);
-        localStorage.setItem('spufy_backend_token', tokenVal);
-
-        resBox.classList.remove('hidden');
-        resBox.textContent = 'Escaneando carpeta de música...';
-
-        try {
-          const resp = await fetch(`${state.backendUrl}/api/scan?folder=${encodeURIComponent(folderVal)}`, {
-            method: 'POST',
-            headers: getAuthHeaders(true)
-          });
-          if (!resp.ok) throw new Error(`Error ${resp.status}`);
-          await fetchHomeFromServer();
-          resBox.textContent = 'Biblioteca sincronizada correctamente.';
-          showToast('Biblioteca actualizada');
-        } catch (err) {
-          resBox.textContent = 'Error al sincronizar. Verifica el token y la ruta.';
         }
       });
 

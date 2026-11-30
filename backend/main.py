@@ -53,12 +53,19 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "https://spufy.online",
-        "https://www.spufy.online"
+        "https://www.spufy.online",
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5500"
     ],
     allow_credentials=False,
     allow_methods=["GET", "HEAD", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Scan-Token", "Range"],
-    expose_headers=["Content-Length", "Content-Range", "Accept-Ranges"],
+    allow_headers=["*"],
+    expose_headers=[
+        "Content-Length",
+        "Content-Range",
+        "Accept-Ranges"
+    ],
 )
 
 # Token de escaneo (para POST /api/scan)
