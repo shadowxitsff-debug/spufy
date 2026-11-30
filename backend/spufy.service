@@ -33,7 +33,8 @@ Environment=PUFY_HOST=0.0.0.0
 Environment=PUFY_PORT=8000
 Environment=PUFY_WORKERS=1
 Environment=PUFY_MUSIC_FOLDER=/var/music
-Environment=PUFY_SCAN_TOKEN=TU_TOKEN_SEGURO_AQUI
+# Token de escaneo opcional: si lo defines, /api/scan lo exigirá.
+# Environment=PUFY_SCAN_TOKEN=TU_TOKEN_SEGURO_AQUI
 Environment=PYTHONUNBUFFERED=1
 
 # Enriquecimiento automático (reconocimiento, letras y portadas).

@@ -102,9 +102,11 @@ sudo systemctl status spufy
 ### 7. Escanear música (primer escaneo)
 
 ```bash
-# Con el token correcto
-curl -X POST "http://localhost:8000/api/scan?folder=/var/music" \
-  -H "X-Scan-Token: TU_TOKEN_SEGURO_AQUI"
+# Escaneo sin token (por defecto)
+curl -X POST "http://localhost:8000/api/scan?folder=/var/music"
+
+# Si configuraste PUFY_SCAN_TOKEN, añade el header:
+# -H "X-Scan-Token: TU_TOKEN_SEGURO_AQUI"
 ```
 
 ## Configuración
@@ -117,7 +119,7 @@ curl -X POST "http://localhost:8000/api/scan?folder=/var/music" \
 | `PUFY_PORT` | Puerto HTTP | `8000` |
 | `PUFY_WORKERS` | Workers Uvicorn | `1` |
 | `PUFY_MUSIC_FOLDER` | Carpeta de música | `/var/music` |
-| `PUFY_SCAN_TOKEN` | Token para escaneo | `spufy_scan_token_2024` |
+| `PUFY_SCAN_TOKEN` | Token opcional para escaneo (si está vacío, no se pide) | vacío |
 | `PUFY_ENRICH_ON_SCAN` | Reconocer/letra/portada al escanear | `1` |
 | `PUFY_LYRICS_ENABLED` | Buscar letras automáticamente | `1` |
 | `PUFY_COVERS_ENABLED` | Buscar portadas automáticamente | `1` |
@@ -134,7 +136,7 @@ curl -X POST "http://localhost:8000/api/scan?folder=/var/music" \
 sudo nano /etc/systemd/system/spufy.service
 
 # Reemplazar:
-Environment=PUFY_SCAN_TOKEN=tu_token_super_secreto_12345
+# Environment=PUFY_SCAN_TOKEN=tu_token_super_secreto_12345  # opcional
 Environment=PUFY_MUSIC_FOLDER=/media/music
 
 # Recargar
@@ -219,8 +221,12 @@ contenido.
 ### Escanear Música
 
 ```bash
-curl -X POST "http://localhost:8000/api/scan?folder=/var/music" \
-  -H "X-Scan-Token: tu_token_secreto"
+# Sin token (por defecto)
+curl -X POST "http://localhost:8000/api/scan?folder=/var/music"
+
+# Solo si configuraste PUFY_SCAN_TOKEN:
+# curl -X POST "http://localhost:8000/api/scan?folder=/var/music" \
+#   -H "X-Scan-Token: tu_token_secreto"
 ```
 
 Durante el escaneo, cada canción nueva o incompleta se reconoce
@@ -288,7 +294,7 @@ sudo cat /opt/spufy/data/stats.json | python3 -m json.tool
 
 ### Recomendaciones
 
-1. **Cambiar token de escaneo**: Usa un token único y seguro
+1. **Proteger el escaneo**: Si el servidor está expuesto, define `PUFY_SCAN_TOKEN` con un valor único y seguro
 2. **Firewall**: Solo expone puerto 8000 solo si es necesario
 3. **HTTPS**: Usa nginx como reverse proxy con certbot
 4. **Usuario dedicado**: El servicio corre como usuario `spufy`
@@ -365,10 +371,13 @@ resp = requests.get(f"{API_BASE}/cover/{track_id}")
 with open("cover.jpg", "wb") as f:
     f.write(resp.content)
 
-# Escanear música
-headers = {"X-Scan-Token": "tu_token"}
-resp = requests.post(f"{API_BASE}/scan?folder=/var/music", headers=headers)
+# Escanear música (sin token por defecto)
+resp = requests.post(f"{API_BASE}/scan?folder=/var/music")
 print(resp.json())
+
+# Si configuraste PUFY_SCAN_TOKEN:
+# headers = {"X-Scan-Token": "tu_token"}
+# resp = requests.post(f"{API_BASE}/scan?folder=/var/music", headers=headers)
 ```
 
 ### Cliente asíncrono con aiohttp

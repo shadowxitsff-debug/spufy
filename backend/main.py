@@ -73,9 +73,9 @@ app.add_middleware(
     ],
 )
 
-# Token de escaneo (para POST /api/scan)
-# En producción, usar variable de entorno más segura
-SCAN_TOKEN = os.environ.get('PUFY_SCAN_TOKEN', 'spufy_scan_token_2024')
+# Token de escaneo opcional (para POST /api/scan).
+# Si PUFY_SCAN_TOKEN está vacío o no se define, el escaneo no pide token.
+SCAN_TOKEN = os.environ.get('PUFY_SCAN_TOKEN', '').strip()
 MUSIC_FOLDER = os.environ.get('PUFY_MUSIC_FOLDER', '/var/music')
 
 # Content-Type mapping
@@ -556,33 +556,34 @@ async def scan_music(
     """
     Escanea una carpeta de música y actualiza el catálogo.
 
-    Seguridad:
-    - Token en header 'X-Scan-Token' o 'Authorization: Bearer <token>'.
+    El token es opcional: solo se exige si PUFY_SCAN_TOKEN está definido
+    en el servidor. Si no se configura, el escaneo queda abierto.
 
     Durante el escaneo, cada canción se reconoce automáticamente:
     metadatos (mutagen), MusicBrainz y, si es necesario, AcoustID.
     También se buscan portada y letra. Las playlists NO se crean ni se
     almacenan en el backend.
     """
-    # Verificar token
-    token_valid = False
+    # Solo verificamos token si el administrador configuró uno.
+    if SCAN_TOKEN:
+        token_valid = False
 
-    # Header X-Scan-Token
-    if token and token == SCAN_TOKEN:
-        token_valid = True
+        # Header X-Scan-Token
+        if token and token == SCAN_TOKEN:
+            token_valid = True
 
-    # Header Authorization: Bearer <token>
-    if not token_valid and authorization:
-        if authorization.startswith('Bearer '):
-            auth_token = authorization[7:]
-            if auth_token == SCAN_TOKEN:
-                token_valid = True
+        # Header Authorization: Bearer <token>
+        if not token_valid and authorization:
+            if authorization.startswith('Bearer '):
+                auth_token = authorization[7:]
+                if auth_token == SCAN_TOKEN:
+                    token_valid = True
 
-    if not token_valid:
-        raise HTTPException(
-            status_code=401,
-            detail="Token de escaneo inválido. Use X-Scan-Token o Authorization header"
-        )
+        if not token_valid:
+            raise HTTPException(
+                status_code=401,
+                detail="Token de escaneo inválido. Use X-Scan-Token o Authorization header"
+            )
 
     # Determinar carpeta
     scan_folder = folder or MUSIC_FOLDER
