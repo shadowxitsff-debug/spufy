@@ -184,18 +184,15 @@ async def health_check():
 @app.get("/api/home", tags=["Home"])
 async def get_home():
     """
-    Devuelve playlists ordenadas por frecuencia de uso
-    
-    Las playlists vienen con:
-    - Metadatos básicos
-    - Prima canción para precarga predictiva
-    - Ordenadas por frecuencia de acceso (más usadas primero)
+    Devuelve todas las canciones y playlists de Spufy.
     """
     playlists = repository.get_home_playlists(limit=50)
-    
+    tracks = repository.get_all_tracks()
+
     return JSONResponse({
         "playlists": playlists,
-        "total": len(playlists),
+        "tracks": list(tracks.values()) if isinstance(tracks, dict) else tracks,
+        "total": len(tracks),
         "timestamp": datetime.utcnow().isoformat() + "Z"
     })
 
