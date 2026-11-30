@@ -8,8 +8,8 @@ Responsabilidades (sin dependencias pesadas, solo stdlib + mutagen):
     opcionalmente, huella acústica Chromaprint + AcoustID.
   * Obtener portadas oficiales (carátula embebida, iTunes, Cover Art Archive)
     y guardarlas en disco. En el JSON solo se guardan rutas y URLs.
-  * Obtener letras (lyrics.ovh y Lyrist como respaldo) y asociarlas a la
-    canción correcta. Si no hay letra, el campo queda vacío.
+  * Obtener letras (LRCLIB, lyrics.ovh y Lyrist) y asociarlas a la canción
+    correcta. Si no hay letra, el campo queda vacío.
 
 El módulo es tolerante a fallos: cualquier error de red se registra y se
 continúa con el escaneo. No bloquea ni rompe el resto del backend.
@@ -79,6 +79,25 @@ ACOUSTID_KEY = (
     or ""
 ).strip()
 
+# LRCLIB pide un uso respetuoso. Espaciamos las peticiones y usamos timeout.
+LRCLIB_BASE = "https://lrclib.net/api"
+LRCLIB_TIMEOUT = _env_float("PUFY_LRCLIB_TIMEOUT", HTTP_TIMEOUT)
+LRCLIB_MIN_INTERVAL = _env_float("PUFY_LRCLIB_INTERVAL", 1.0)
+LRCLIB_USER_AGENT = os.environ.get(
+    "PUFY_LRCLIB_USER_AGENT",
+    "Spufy/1.1 (private music server; +https://spufy.online)",
+)
+
+_LRCLIB_LOCK = threading.Lock()
+_LRCLIB_LAST_REQUEST = 0.0
+
+# Tolerancia de duración al comparar resultados (segundos).
+LYRICS_MAX_DURATION_DIFF = 10.0
+
+# Una letra demasiado corta suele ser un fragmento o una vista previa.
+LYRICS_MIN_PLAIN_CHARS = 120
+LYRICS_MIN_SYNCED_CHARS = 200
+
 
 # ---------------------------------------------------------------------------
 # Utilidades de texto / comparación
@@ -91,13 +110,24 @@ _NOISE_RE = re.compile(
     re.IGNORECASE,
 )
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
+_APOSTROPHE_RE = re.compile(r"[\u2018\u2019\u02bc\u0060\u00b4]")
+_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
 
 
 def normalize_text(value: Any) -> str:
-    """Minúsculas, sin acentos, sin paréntesis ni ruido habitual."""
+    """
+    Minúsculas, sin acentos, sin paréntesis ni ruido habitual.
+
+    Además unifica apóstrofos, guiones tipográficos y "&" para que títulos
+    como "Don’t Stop Me Now", "Dont Stop Me Now" o "Rock & Roll" coincidan.
+    """
     if value is None:
         return ""
-    text = unicodedata.normalize("NFKD", str(value))
+    text = str(value)
+    text = _APOSTROPHE_RE.sub("'", text)
+    text = _DASH_RE.sub("-", text)
+    text = text.replace("&", " and ")
+    text = unicodedata.normalize("NFKD", text)
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
     text = text.lower()
     text = _BRACKETS_RE.sub(" ", text)
@@ -252,15 +282,42 @@ def _request_bytes(
         return None, ""
 
 
-def _get_json(url: str, timeout: Optional[float] = None) -> Optional[Dict[str, Any]]:
-    body, _ = _request_bytes(url, timeout=timeout, max_bytes=MAX_JSON_BYTES)
+def _get_json_any(
+    url: str,
+    timeout: Optional[float] = None,
+    headers: Optional[Dict[str, str]] = None,
+) -> Any:
+    """Descarga y decodifica JSON (objeto o lista). None si falla."""
+    body, _ = _request_bytes(
+        url,
+        headers=headers,
+        timeout=timeout,
+        max_bytes=MAX_JSON_BYTES,
+    )
     if not body:
         return None
     try:
-        data = json.loads(body.decode("utf-8", errors="replace"))
-        return data if isinstance(data, dict) else None
+        return json.loads(body.decode("utf-8", errors="replace"))
     except (ValueError, UnicodeDecodeError):
         return None
+
+
+def _get_json(
+    url: str,
+    timeout: Optional[float] = None,
+    headers: Optional[Dict[str, str]] = None,
+) -> Optional[Dict[str, Any]]:
+    data = _get_json_any(url, timeout=timeout, headers=headers)
+    return data if isinstance(data, dict) else None
+
+
+def _get_json_list(
+    url: str,
+    timeout: Optional[float] = None,
+    headers: Optional[Dict[str, str]] = None,
+) -> Optional[List[Any]]:
+    data = _get_json_any(url, timeout=timeout, headers=headers)
+    return data if isinstance(data, list) else None
 
 
 def _post_json(url: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -640,45 +697,478 @@ def _clean_lyrics(text: Any) -> str:
     return cleaned[:MAX_LYRICS_CHARS]
 
 
+_LRC_META_LINE_RE = re.compile(
+    r"^\[(?:ar|al|ti|by|offset|length|re|ve):.*\]$",
+    re.IGNORECASE,
+)
+_LRC_TIMESTAMP_RE = re.compile(
+    r"\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]"
+)
+
+
+def _clean_synced_lyrics(text: Any) -> str:
+    """Conserva la letra LRC con marcas de tiempo, quitando metadatos."""
+    if not isinstance(text, str):
+        return ""
+    cleaned = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(cleaned) < 10:
+        return ""
+    lines = [
+        line for line in cleaned.split("\n")
+        if not _LRC_META_LINE_RE.match(line.strip())
+    ]
+    cleaned = "\n".join(lines).strip()
+    if len(cleaned) < 10:
+        return ""
+    return cleaned[:MAX_LYRICS_CHARS * 2]
+
+
+def _plain_from_synced(synced: str) -> str:
+    """Genera letra plana a partir de LRC quitando las marcas de tiempo."""
+    if not synced:
+        return ""
+    lines = []
+    for line in synced.split("\n"):
+        plain_line = _LRC_TIMESTAMP_RE.sub("", line).strip()
+        if plain_line:
+            lines.append(plain_line)
+    return _clean_lyrics("\n".join(lines))
+
+
+def _strict_title_similarity(left: Any, right: Any) -> float:
+    """
+    Similitud de títulos más estricta que `similarity`.
+
+    Evita que coincidencias parciales débiles ("Love" vs "Love Story")
+    se consideren válidas para asignar una letra.
+    """
+    a = normalize_text(left)
+    b = normalize_text(right)
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+
+    tokens_a = set(a.split())
+    tokens_b = set(b.split())
+    if tokens_a == tokens_b:
+        return 0.98
+
+    ratio = SequenceMatcher(None, a, b).ratio()
+    if tokens_a <= tokens_b or tokens_b <= tokens_a:
+        shorter = a if len(tokens_a) <= len(tokens_b) else b
+        if len(shorter.split()) >= 2 or len(shorter) >= 10:
+            ratio = max(ratio, 0.93)
+    return ratio
+
+
+def _artist_similarity(left: Any, right: Any) -> float:
+    """
+    Compara artistas permitiendo variantes como "The Weeknd" / "Weeknd" o
+    "Luis Fonsi" / "Luis Fonsi, Daddy Yankee", pero sin aceptar nombres
+    distintos que solo comparten una palabra corta.
+    """
+    a = normalize_text(left)
+    b = normalize_text(right)
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+
+    tokens_a = set(a.split())
+    tokens_b = set(b.split())
+    if tokens_a <= tokens_b or tokens_b <= tokens_a:
+        return 0.95
+
+    ratio = SequenceMatcher(None, a, b).ratio()
+
+    # Comparación compacta para estilizaciones como "P!nk" / "Pink" o
+    # "AC/DC" / "ACDC", donde la puntuación no debe impedir la coincidencia.
+    compact_a = a.replace(" ", "")
+    compact_b = b.replace(" ", "")
+    if len(compact_a) >= 4 and len(compact_b) >= 4:
+        ratio = max(ratio, SequenceMatcher(None, compact_a, compact_b).ratio())
+    return ratio
+
+
+_VARIANT_PATTERNS = {
+    "instrumental": re.compile(r"\b(instrumental|karaoke|backing track|minus one)\b", re.I),
+    "live": re.compile(r"\blive\b", re.I),
+    "remix": re.compile(r"\b(remix|rmx)\b", re.I),
+    "acoustic": re.compile(r"\b(acoustic|unplugged)\b", re.I),
+    "demo": re.compile(r"\bdemo\b", re.I),
+    "cover": re.compile(r"\bcover\b", re.I),
+    "spedup": re.compile(r"\b(sped up|nightcore|8d)\b", re.I),
+    "extended": re.compile(r"\bextended\b", re.I),
+    "orchestral": re.compile(r"\borchestral\b", re.I),
+}
+
+
+def _variant_tags(value: Any) -> set:
+    text = str(value or "")
+    return {
+        tag for tag, pattern in _VARIANT_PATTERNS.items()
+        if pattern.search(text)
+    }
+
+
+def _variants_compatible(track: Dict[str, Any], result: Dict[str, Any]) -> bool:
+    """
+    Rechaza versiones incompatibles (live, remix, instrumental, etc.).
+
+    Es conservador: si la pista es de estudio y el resultado es una versión
+    en directo, no se reutiliza su letra.
+    """
+    track_tags = _variant_tags(track.get("title"))
+    result_tags = _variant_tags(
+        result.get("trackName") or result.get("track_name")
+    )
+    return track_tags == result_tags
+
+
+def _lrclib_rate_limit() -> None:
+    """Espacia las peticiones a LRCLIB (por defecto 1 petición/segundo)."""
+    global _LRCLIB_LAST_REQUEST
+    with _LRCLIB_LOCK:
+        now = time.monotonic()
+        wait = LRCLIB_MIN_INTERVAL - (now - _LRCLIB_LAST_REQUEST)
+        if wait > 0:
+            time.sleep(wait)
+        _LRCLIB_LAST_REQUEST = time.monotonic()
+
+
+def _lrclib_params(
+    track: Dict[str, Any],
+    include_duration: bool,
+    title: Optional[str] = None,
+    artist: Optional[str] = None,
+) -> Dict[str, str]:
+    params = {
+        "track_name": str(title if title is not None else track.get("title") or "").strip(),
+        "artist_name": str(artist if artist is not None else track.get("artist") or "").strip(),
+    }
+
+    album = str(track.get("album") or "").strip()
+    if album and not is_unknown_value(album, MISSING_ALBUMS):
+        params["album_name"] = album
+
+    duration = _safe_float(track.get("duration"))
+    if include_duration and duration > 0:
+        params["duration"] = str(int(round(duration)))
+
+    return params
+
+
+def _lrclib_call(
+    endpoint: str,
+    params: Dict[str, str],
+    expect_list: bool = False,
+):
+    if not params.get("track_name") or not params.get("artist_name"):
+        return None
+
+    _lrclib_rate_limit()
+    url = "%s/%s?%s" % (LRCLIB_BASE, endpoint, urlencode(params))
+    headers = {"User-Agent": LRCLIB_USER_AGENT}
+
+    if expect_list:
+        return _get_json_list(url, timeout=LRCLIB_TIMEOUT, headers=headers)
+    return _get_json(url, timeout=LRCLIB_TIMEOUT, headers=headers)
+
+
+def _lrclib_has_lyrics(item: Dict[str, Any]) -> bool:
+    if not isinstance(item, dict) or item.get("instrumental"):
+        return False
+    plain = _clean_lyrics(item.get("plainLyrics"))
+    synced = _clean_synced_lyrics(item.get("syncedLyrics"))
+    # Evita fragmentos/vistas previas que no representan la canción completa.
+    return (
+        len(plain) >= LYRICS_MIN_PLAIN_CHARS
+        or len(synced) >= LYRICS_MIN_SYNCED_CHARS
+    )
+
+
+def _lrclib_score(track: Dict[str, Any], item: Dict[str, Any]) -> float:
+    """
+    Puntúa una coincidencia de LRCLIB. Devuelve 0 si no es fiable.
+
+    Se exige título y artista muy cercanos. La duración es obligatoria
+    cuando ambas partes la conocen, salvo que título/artista sean casi
+    idénticos.
+    """
+    if not _lrclib_has_lyrics(item):
+        return 0.0
+    if not _variants_compatible(track, item):
+        return 0.0
+
+    candidate_title = item.get("trackName") or item.get("track_name") or ""
+    candidate_artist = item.get("artistName") or item.get("artist_name") or ""
+    if not candidate_title or not candidate_artist:
+        return 0.0
+
+    title_sim = _strict_title_similarity(track.get("title"), candidate_title)
+    artist_sim = _artist_similarity(track.get("artist"), candidate_artist)
+
+    if title_sim < 0.85 or artist_sim < 0.78:
+        return 0.0
+
+    track_duration = _safe_float(track.get("duration"))
+    candidate_duration = _safe_float(item.get("duration"))
+    has_duration = track_duration > 0 and candidate_duration > 0
+
+    duration_score = 0.0
+    if has_duration:
+        difference = abs(track_duration - candidate_duration)
+        if difference > LYRICS_MAX_DURATION_DIFF:
+            return 0.0
+        # Si el artista no coincide casi exactamente, exigimos duración
+        # prácticamente idéntica para no asignar una versión equivocada.
+        if artist_sim < 0.90 and difference > 3:
+            return 0.0
+        duration_score = 1.0 - (difference / LYRICS_MAX_DURATION_DIFF)
+    else:
+        # Sin duración solo aceptamos coincidencias muy claras.
+        if title_sim < 0.95 or artist_sim < 0.88:
+            return 0.0
+
+    score = (0.60 * title_sim) + (0.32 * artist_sim)
+    score += (0.08 * duration_score) if has_duration else 0.02
+
+    track_album = str(track.get("album") or "").strip()
+    candidate_album = item.get("albumName") or item.get("album_name") or ""
+    if (
+        track_album
+        and not is_unknown_value(track_album, MISSING_ALBUMS)
+        and candidate_album
+        and _strict_title_similarity(track_album, candidate_album) >= 0.80
+    ):
+        score += 0.02
+
+    score = min(score, 1.0)
+    return score if score >= 0.82 else 0.0
+
+
+def _lrclib_payload(item: Dict[str, Any], score: float) -> Optional[Dict[str, Any]]:
+    plain = _clean_lyrics(item.get("plainLyrics"))
+    synced = _clean_synced_lyrics(item.get("syncedLyrics"))
+    derived = _plain_from_synced(synced)
+
+    # `plainLyrics` manda, salvo que sea un fragmento y el LRC esté completo.
+    if not plain:
+        lyrics = derived
+    elif derived and len(plain) < LYRICS_MIN_PLAIN_CHARS and len(derived) > len(plain):
+        lyrics = derived
+    else:
+        lyrics = plain
+
+    if not lyrics:
+        return None
+    return {
+        "lyrics": lyrics,
+        "synced_lyrics": synced,
+        "source": "lrclib",
+        "confidence": round(score, 3),
+        "matched_title": str(item.get("trackName") or item.get("track_name") or ""),
+        "matched_artist": str(item.get("artistName") or item.get("artist_name") or ""),
+    }
+
+
 def _lyrics_query_title(title: str) -> str:
-    without_brackets = _BRACKETS_RE.sub(" ", title)
-    return " ".join(without_brackets.split()).strip() or title.strip()
+    """Título limpio para consultar APIs (sin paréntesis ni sufijos de versión)."""
+    text = _BRACKETS_RE.sub(" ", str(title or ""))
+    text = _NOISE_RE.sub(" ", text)
+    text = re.sub(r"[\s\-–—]+$", " ", text)
+    return " ".join(text.split()).strip() or str(title or "").strip()
 
 
-def lookup_lyrics(track: Dict[str, Any]) -> Tuple[str, str]:
-    """
-    Devuelve (letra, fuente). Si no se encuentra, devuelve dos cadenas vacías.
-    Nunca inventa contenido.
-    """
+def _lyrics_query_artist(artist: str) -> str:
+    """Artista limpio para consultar APIs (sin 'feat.' ni colaboraciones)."""
+    text = _NOISE_RE.sub(" ", str(artist or ""))
+    text = re.sub(r"[\s\-–—,&]+$", " ", text)
+    return " ".join(text.split()).strip() or str(artist or "").strip()
+
+
+def _lyrics_query_variants(track: Dict[str, Any]) -> List[Tuple[str, str]]:
     title = str(track.get("title") or "").strip()
     artist = str(track.get("artist") or "").strip()
+    clean_title = _lyrics_query_title(title)
+    clean_artist = _lyrics_query_artist(artist)
 
+    variants = [(title, artist)]
+    for pair in ((clean_title, clean_artist), (clean_title, artist), (title, clean_artist)):
+        if pair[0] and pair[1] and pair not in variants:
+            variants.append(pair)
+
+    # Como máximo dos variantes para no multiplicar peticiones.
+    return variants[:2]
+
+
+def _lookup_lrclib(track: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Busca primero la coincidencia exacta de LRCLIB y luego en su buscador."""
+    title = str(track.get("title") or "").strip()
+    artist = str(track.get("artist") or "").strip()
     if not title or is_unknown_value(artist, MISSING_ARTISTS):
-        return "", ""
+        return None
 
-    for candidate_title in (title, _lyrics_query_title(title)):
-        if not candidate_title:
-            continue
+    for query_title, query_artist in _lyrics_query_variants(track):
+        # 1) Coincidencia exacta por metadatos (incluye duración si existe).
+        try:
+            exact = _lrclib_call(
+                "get",
+                _lrclib_params(
+                    track,
+                    include_duration=True,
+                    title=query_title,
+                    artist=query_artist,
+                ),
+            )
+        except Exception as exc:
+            logger.info("LRCLIB get falló para %s: %s", track.get("id"), exc)
+            exact = None
 
+        if isinstance(exact, dict):
+            score = _lrclib_score(track, exact)
+            if score > 0:
+                payload = _lrclib_payload(exact, score)
+                if payload:
+                    return payload
+
+        # 2) Búsqueda y selección de la mejor coincidencia verificada.
+        try:
+            results = _lrclib_call(
+                "search",
+                _lrclib_params(
+                    track,
+                    include_duration=False,
+                    title=query_title,
+                    artist=query_artist,
+                ),
+                expect_list=True,
+            )
+        except Exception as exc:
+            logger.info("LRCLIB search falló para %s: %s", track.get("id"), exc)
+            results = None
+
+        best_item = None
+        best_score = 0.0
+        for item in (results or [])[:20]:
+            if not isinstance(item, dict):
+                continue
+            score = _lrclib_score(track, item)
+            if score > best_score:
+                best_score = score
+                best_item = item
+
+        if best_item is not None:
+            payload = _lrclib_payload(best_item, best_score)
+            if payload:
+                return payload
+
+    return None
+
+
+def _lookup_lyrics_ovh(track: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    title = str(track.get("title") or "").strip()
+    artist = str(track.get("artist") or "").strip()
+    if not title or is_unknown_value(artist, MISSING_ARTISTS):
+        return None
+
+    for candidate_title, candidate_artist in _lyrics_query_variants(track):
         data = _get_json(
             "https://api.lyrics.ovh/v1/%s/%s"
-            % (quote(artist, safe=""), quote(candidate_title, safe=""))
+            % (quote(candidate_artist, safe=""), quote(candidate_title, safe=""))
         )
         if data:
             lyrics = _clean_lyrics(data.get("lyrics"))
             if lyrics:
-                return lyrics, "lyrics.ovh"
+                return {
+                    "lyrics": lyrics,
+                    "synced_lyrics": "",
+                    "source": "lyrics.ovh",
+                    "confidence": 0.7,
+                }
+    return None
 
-    data = _get_json(
-        "https://lyrist.vercel.app/api/%s/%s"
-        % (quote(_lyrics_query_title(title), safe=""), quote(artist, safe=""))
+
+def _lookup_lyrist(track: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    title = str(track.get("title") or "").strip()
+    artist = str(track.get("artist") or "").strip()
+    if not title or is_unknown_value(artist, MISSING_ARTISTS):
+        return None
+
+    for candidate_title, candidate_artist in _lyrics_query_variants(track):
+        data = _get_json(
+            "https://lyrist.vercel.app/api/%s/%s"
+            % (quote(candidate_title, safe=""), quote(candidate_artist, safe=""))
+        )
+        if data:
+            lyrics = _clean_lyrics(data.get("lyrics"))
+            if lyrics:
+                return {
+                    "lyrics": lyrics,
+                    "synced_lyrics": "",
+                    "source": "lyrist",
+                    "confidence": 0.65,
+                }
+    return None
+
+
+def lookup_lyrics_detailed(track: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Devuelve letra, fuente y letra sincronizada.
+
+    Orden: LRCLIB (exacta → búsqueda) → lyrics.ovh → Lyrist.
+    Si ninguna fuente es fiable, devuelve campos vacíos. Nunca inventa.
+    """
+    empty = {
+        "lyrics": "",
+        "synced_lyrics": "",
+        "source": "",
+        "confidence": 0.0,
+    }
+
+    title = str(track.get("title") or "").strip()
+    artist = str(track.get("artist") or "").strip()
+    if not title or is_unknown_value(artist, MISSING_ARTISTS):
+        return empty
+
+    providers = (
+        ("lrclib", _lookup_lrclib),
+        ("lyrics.ovh", _lookup_lyrics_ovh),
+        ("lyrist", _lookup_lyrist),
     )
-    if data:
-        lyrics = _clean_lyrics(data.get("lyrics"))
-        if lyrics:
-            return lyrics, "lyrist"
 
-    return "", ""
+    for name, provider in providers:
+        try:
+            result = provider(track)
+        except Exception as exc:
+            logger.info("Proveedor de letras %s falló para %s: %s", name, track.get("id"), exc)
+            result = None
+
+        if result and str(result.get("lyrics") or "").strip():
+            logger.info(
+                "Letra encontrada en %s para %s - %s",
+                name,
+                artist,
+                title,
+            )
+            return result
+
+    return empty
+
+
+def lookup_lyrics(track: Dict[str, Any]) -> Tuple[str, str]:
+    """
+    Compatibilidad: devuelve (letra, fuente).
+
+    Usa `lookup_lyrics_detailed` internamente para conservar synced_lyrics
+    en el flujo de enriquecimiento.
+    """
+    result = lookup_lyrics_detailed(track)
+    return (
+        str(result.get("lyrics") or ""),
+        str(result.get("source") or ""),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -881,18 +1371,40 @@ class TrackEnricher:
     def ensure_lyrics(self, track: Dict[str, Any]) -> None:
         if not self.lyrics_enabled:
             return
+
+        # Jamás sobrescribimos una letra ya guardada con una respuesta vacía.
         if str(track.get("lyrics") or "").strip():
             return
 
         try:
-            lyrics, source = lookup_lyrics(track)
+            result = lookup_lyrics_detailed(track)
         except Exception as exc:
             logger.info("Búsqueda de letra falló para %s: %s", track.get("id"), exc)
-            lyrics, source = "", ""
+            result = {}
 
-        # Campo vacío si no hay letra: nunca inventar contenido.
-        track["lyrics"] = lyrics
-        track["lyrics_source"] = source
+        lyrics = _clean_lyrics(result.get("lyrics"))
+        synced = _clean_synced_lyrics(result.get("synced_lyrics"))
+        source = str(result.get("source") or "")
+
+        if lyrics:
+            track["lyrics"] = lyrics
+            track["lyrics_source"] = source
+            if result.get("confidence") is not None:
+                track["lyrics_confidence"] = result["confidence"]
+            if result.get("matched_title"):
+                track["lyrics_matched_title"] = result["matched_title"]
+            if result.get("matched_artist"):
+                track["lyrics_matched_artist"] = result["matched_artist"]
+        else:
+            # Campo vacío si no hay letra: nunca inventar contenido.
+            track["lyrics"] = ""
+            track["lyrics_source"] = ""
+
+        if synced:
+            track["synced_lyrics"] = synced
+        elif "synced_lyrics" not in track:
+            track["synced_lyrics"] = ""
+
         track["lyrics_attempted"] = True
 
     # ------------------------------------------------------------------
