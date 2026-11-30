@@ -139,13 +139,11 @@ El backend puede escanear una carpeta mediante:
 POST /api/scan?folder=/var/music
 ```
 
-Este endpoint no requiere token por defecto. Si se define `PUFY_SCAN_TOKEN` en el servidor, se deberá enviar en la cabecera `X-Scan-Token` (o `Authorization: Bearer`).
-
-**Importante:** si se configura un token administrativo, nunca debe incluirse en el frontend ni exponerse públicamente.
+Este endpoint no requiere token.
 
 ## 🔒 Seguridad
 
-- El escaneo musical está abierto por defecto; puede protegerse con `PUFY_SCAN_TOKEN`.
+- El escaneo musical está abierto y no usa token.
 - Las credenciales deben mantenerse en el servidor.
 - El frontend consume únicamente los endpoints públicos.
 - Se recomienda utilizar HTTPS en producción.

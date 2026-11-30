@@ -73,9 +73,7 @@ app.add_middleware(
     ],
 )
 
-# Token de escaneo opcional (para POST /api/scan).
-# Si PUFY_SCAN_TOKEN está vacío o no se define, el escaneo no pide token.
-SCAN_TOKEN = os.environ.get('PUFY_SCAN_TOKEN', '').strip()
+# POST /api/scan no usa token: el escaneo está abierto.
 MUSIC_FOLDER = os.environ.get('PUFY_MUSIC_FOLDER', '/var/music')
 
 # Content-Type mapping
@@ -548,43 +546,18 @@ def _perform_scan(folder_path: str) -> Dict[str, Any]:
 
 
 @app.post("/api/scan", tags=["Admin"])
-async def scan_music(
-    folder: str,
-    token: Optional[str] = Header(None, alias="X-Scan-Token"),
-    authorization: Optional[str] = Header(None, alias="Authorization")
-):
+async def scan_music(folder: str = ""):
     """
     Escanea una carpeta de música y actualiza el catálogo.
 
-    El token es opcional: solo se exige si PUFY_SCAN_TOKEN está definido
-    en el servidor. Si no se configura, el escaneo queda abierto.
+    No requiere token. Los headers X-Scan-Token/Authorization que envíe un
+    cliente antiguo se ignoran.
 
     Durante el escaneo, cada canción se reconoce automáticamente:
     metadatos (mutagen), MusicBrainz y, si es necesario, AcoustID.
     También se buscan portada y letra. Las playlists NO se crean ni se
     almacenan en el backend.
     """
-    # Solo verificamos token si el administrador configuró uno.
-    if SCAN_TOKEN:
-        token_valid = False
-
-        # Header X-Scan-Token
-        if token and token == SCAN_TOKEN:
-            token_valid = True
-
-        # Header Authorization: Bearer <token>
-        if not token_valid and authorization:
-            if authorization.startswith('Bearer '):
-                auth_token = authorization[7:]
-                if auth_token == SCAN_TOKEN:
-                    token_valid = True
-
-        if not token_valid:
-            raise HTTPException(
-                status_code=401,
-                detail="Token de escaneo inválido. Use X-Scan-Token o Authorization header"
-            )
-
     # Determinar carpeta
     scan_folder = folder or MUSIC_FOLDER
 
