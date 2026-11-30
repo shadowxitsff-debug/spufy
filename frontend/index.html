@@ -10,11 +10,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg-obsidian: #060609;
-      --mini-player-tint: rgba(154, 52, 18, 0.65);
+      --bg-obsidian: #000000;
+      --mini-player-tint: rgba(24, 24, 28, 0.72);
       --blob-1: #06b6d4;
       --blob-2: #6366f1;
       --bpm-duration: 0.508s;
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-highlight: rgba(255, 255, 255, 0.24);
     }
 
     * {
@@ -27,120 +29,202 @@
       margin: 0;
       padding: 0;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: var(--bg-obsidian);
+      background-color: #000000;
       color: #ffffff;
       overflow-x: hidden;
       min-height: 100dvh;
     }
 
-    /* Fondo ambiental dinámico */
+    /* Fondo negro puro con destellos líquidos ambientales sutiles */
     .ambient-backdrop {
       position: fixed;
       inset: 0;
       z-index: 0;
       pointer-events: none;
       overflow: hidden;
-      background: radial-gradient(circle at 18% 0%, rgba(255, 255, 255, 0.045), transparent 45%), #060609;
+      background: #000000;
     }
 
     .ambient-orb-1 {
       position: absolute;
-      top: -12%;
-      left: -10%;
-      width: 55vw;
-      height: 55vw;
-      max-width: 480px;
-      max-height: 480px;
+      top: -14%;
+      left: -12%;
+      width: 56vw;
+      height: 56vw;
+      max-width: 500px;
+      max-height: 500px;
       border-radius: 9999px;
       background: var(--blob-1);
-      filter: blur(110px);
-      opacity: 0.16;
+      filter: blur(135px);
+      opacity: 0.11;
       transition: background 1.2s ease;
     }
 
     .ambient-orb-2 {
       position: absolute;
-      bottom: 8%;
-      right: -12%;
-      width: 60vw;
-      height: 60vw;
-      max-width: 520px;
-      max-height: 520px;
+      bottom: 6%;
+      right: -14%;
+      width: 62vw;
+      height: 62vw;
+      max-width: 540px;
+      max-height: 540px;
       border-radius: 9999px;
       background: var(--blob-2);
-      filter: blur(120px);
-      opacity: 0.14;
+      filter: blur(145px);
+      opacity: 0.09;
       transition: background 1.2s ease;
     }
 
-    /* Apple Dark Liquid Glass Clear */
+    /* Apple Black Liquid Glass Clear */
     .liquid-glass {
-      background: linear-gradient(145deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.025) 100%);
-      backdrop-filter: blur(28px) saturate(180%);
-      -webkit-backdrop-filter: blur(28px) saturate(180%);
-      border: 1px solid rgba(255, 255, 255, 0.13);
+      position: relative;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.075) 0%, rgba(12, 12, 16, 0.62) 48%, rgba(255, 255, 255, 0.03) 100%);
+      backdrop-filter: blur(36px) saturate(190%);
+      -webkit-backdrop-filter: blur(36px) saturate(190%);
+      border: 1px solid var(--glass-border);
       box-shadow:
-        inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
-        0 14px 36px rgba(0, 0, 0, 0.55);
+        inset 0 1px 0 0 var(--glass-highlight),
+        inset 0 -1px 0 0 rgba(255, 255, 255, 0.04),
+        0 18px 44px rgba(0, 0, 0, 0.85);
+    }
+
+    .liquid-header-glass {
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0.84) 0%, rgba(6, 6, 9, 0.55) 100%);
+      backdrop-filter: blur(34px) saturate(185%);
+      -webkit-backdrop-filter: blur(34px) saturate(185%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
     }
 
     .liquid-tile {
-      background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
-      backdrop-filter: blur(22px) saturate(165%);
-      -webkit-backdrop-filter: blur(22px) saturate(165%);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
-      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, border-color 0.25s ease;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.07) 0%, rgba(14, 14, 18, 0.68) 55%, rgba(255, 255, 255, 0.025) 100%);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+        0 10px 26px rgba(0, 0, 0, 0.7);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .liquid-tile::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.09) 50%, transparent 80%);
+      transform: translateX(-120%);
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .liquid-tile:hover::after {
+      transform: translateX(120%);
     }
 
     .liquid-tile:hover {
-      background: linear-gradient(135deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.05) 100%);
-      border-color: rgba(255, 255, 255, 0.2);
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.11) 0%, rgba(22, 22, 28, 0.72) 55%, rgba(255, 255, 255, 0.04) 100%);
+      border-color: rgba(255, 255, 255, 0.22);
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+        0 14px 32px rgba(0, 0, 0, 0.85);
     }
 
     .liquid-tile:active {
       transform: scale(0.975);
     }
 
+    .liquid-card-glass {
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.06) 0%, rgba(10, 10, 14, 0.75) 100%);
+      backdrop-filter: blur(26px) saturate(175%);
+      -webkit-backdrop-filter: blur(26px) saturate(175%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
+        0 12px 28px rgba(0, 0, 0, 0.75);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, background 0.25s ease;
+    }
+
+    .liquid-card-glass:hover {
+      border-color: rgba(255, 255, 255, 0.22);
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.095) 0%, rgba(16, 16, 22, 0.78) 100%);
+    }
+
+    .liquid-track-row {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(8, 8, 12, 0.55) 100%);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+      transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .liquid-track-row:hover {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(18, 18, 24, 0.68) 100%);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    .liquid-track-row.is-active-track {
+      background: linear-gradient(135deg, rgba(30, 215, 96, 0.14) 0%, rgba(14, 18, 16, 0.78) 100%);
+      border-color: rgba(30, 215, 96, 0.35);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.2), 0 8px 22px rgba(0, 0, 0, 0.6);
+    }
+
+    .liquid-search-glass {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.1) 0%, rgba(14, 14, 18, 0.78) 100%);
+      backdrop-filter: blur(30px) saturate(185%);
+      -webkit-backdrop-filter: blur(30px) saturate(185%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+        0 10px 28px rgba(0, 0, 0, 0.75);
+    }
+
     .liquid-pill {
-      background: rgba(255, 255, 255, 0.085);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: rgba(255, 255, 255, 0.9);
-      transition: all 0.2s ease;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(14, 14, 18, 0.68) 100%);
+      backdrop-filter: blur(22px) saturate(175%);
+      -webkit-backdrop-filter: blur(22px) saturate(175%);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.92);
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .liquid-pill:hover {
-      background: rgba(255, 255, 255, 0.15);
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(24, 24, 30, 0.75) 100%);
+      border-color: rgba(255, 255, 255, 0.24);
     }
 
     .liquid-pill.active {
-      background: #1ed760;
-      color: #050507;
-      border-color: #1ed760;
+      background: linear-gradient(145deg, rgba(30, 215, 96, 0.95) 0%, rgba(22, 185, 80, 0.9) 100%);
+      color: #000000;
+      border-color: rgba(255, 255, 255, 0.45);
       font-weight: 700;
-      box-shadow: 0 4px 16px rgba(30, 215, 96, 0.35);
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.5),
+        0 6px 20px rgba(30, 215, 96, 0.35);
     }
 
-    /* Mini-reproductor flotante */
+    /* Mini-reproductor flotante Black Liquid Glass */
     .mini-player-glass {
-      background: linear-gradient(135deg, var(--mini-player-tint), rgba(18, 20, 28, 0.85));
-      backdrop-filter: blur(30px) saturate(195%);
-      -webkit-backdrop-filter: blur(30px) saturate(195%);
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, var(--mini-player-tint) 38%, rgba(6, 6, 10, 0.88) 100%);
+      backdrop-filter: blur(38px) saturate(200%);
+      -webkit-backdrop-filter: blur(38px) saturate(200%);
       border: 1px solid rgba(255, 255, 255, 0.18);
       box-shadow:
-        inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
-        0 12px 32px rgba(0, 0, 0, 0.65);
-      transition: background 0.8s ease;
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.3),
+        0 16px 40px rgba(0, 0, 0, 0.9);
+      transition: background 0.8s ease, transform 0.25s ease;
     }
 
-    /* Dock inferior fijo */
+    /* Dock inferior flotante estilo Apple Liquid Glass */
     .bottom-tab-bar {
-      background: linear-gradient(180deg, rgba(8, 8, 12, 0.78) 0%, rgba(5, 5, 8, 0.96) 100%);
-      backdrop-filter: blur(26px) saturate(180%);
-      -webkit-backdrop-filter: blur(26px) saturate(180%);
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: linear-gradient(180deg, rgba(16, 16, 22, 0.72) 0%, rgba(0, 0, 0, 0.92) 100%);
+      backdrop-filter: blur(34px) saturate(190%);
+      -webkit-backdrop-filter: blur(34px) saturate(190%);
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
     }
 
     /* Animaciones de portadas */
@@ -230,7 +314,7 @@
   <!-- Contenedor principal -->
   <div class="relative z-10 max-w-5xl mx-auto px-3.5 sm:px-6 pb-40">
     <!-- Cabecera dinámica -->
-    <header id="appHeader" class="sticky top-0 z-30 py-2.5 flex items-center gap-2.5 overflow-x-auto no-scrollbar bg-[#060609]/70 backdrop-blur-xl -mx-3.5 px-3.5 sm:-mx-6 sm:px-6"></header>
+    <header id="appHeader" class="sticky top-0 z-30 py-2.5 flex items-center gap-2.5 overflow-x-auto no-scrollbar liquid-header-glass -mx-3.5 px-3.5 sm:-mx-6 sm:px-6"></header>
 
     <!-- Vista principal (Inicio, Buscar, Tu biblioteca, Playlist) -->
     <main id="appMainView" class="pt-2 space-y-6"></main>
@@ -319,9 +403,9 @@
   </div>
 
   <!-- VISTA EXPANDIDA DEL REPRODUCTOR (Con los 4 animalitos bailando de fondo) -->
-  <div id="fullPlayerModal" class="fixed inset-0 z-50 hidden flex-col overflow-hidden bg-[#060609]">
-    <!-- Degradado de fondo reactivo -->
-    <div id="fullPlayerBackdrop" class="absolute inset-0 transition-colors duration-700" style="background: linear-gradient(180deg, rgba(14, 116, 144, 0.55) 0%, rgba(10, 14, 20, 0.94) 65%, #060609 100%);"></div>
+  <div id="fullPlayerModal" class="fixed inset-0 z-50 hidden flex-col overflow-hidden bg-black">
+    <!-- Degradado de fondo reactivo negro cristal -->
+    <div id="fullPlayerBackdrop" class="absolute inset-0 transition-colors duration-700" style="background: radial-gradient(circle at 50% 18%, rgba(255, 255, 255, 0.08) 0%, rgba(10, 10, 14, 0.92) 55%, #000000 100%);"></div>
 
     <!-- CAPA DE FONDO: Animalitos bailando suavemente al ritmo real del audio -->
     <div class="absolute inset-0 pointer-events-none flex flex-col justify-between overflow-hidden">
@@ -468,73 +552,75 @@
           <button id="btnFullLike" class="flex-shrink-0 transition-transform active:scale-90"></button>
         </div>
 
-        <div class="space-y-1.5">
-          <input id="fullSeekSlider" type="range" min="0" max="100" value="0" class="glass-slider w-full" />
-          <div class="flex justify-between text-[11px] font-medium text-white/60 tabular-nums">
+        <!-- Barra de progreso -->
+        <div class="space-y-1.5 pt-1">
+          <input id="fullSeekSlider" type="range" min="0" max="100" value="0" class="w-full glass-slider" />
+          <div class="flex items-center justify-between text-[11px] font-medium text-white/60 tabular-nums">
             <span id="fullTimeCurrent">0:00</span>
             <span id="fullTimeTotal">0:00</span>
           </div>
         </div>
 
+        <!-- Controles principales de reproducción -->
         <div class="flex items-center justify-between pt-1">
-          <button id="btnFullShuffle" class="p-2 text-white/70 hover:text-white transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <button id="btnFullShuffle" class="p-2 text-white/70 hover:text-white transition-colors" title="Aleatorio">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>
             </svg>
           </button>
 
-          <button id="btnFullPrev" class="p-2 text-white hover:scale-105 active:scale-95 transition-transform">
-            <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          <button id="btnFullPrev" class="p-2 text-white hover:scale-110 active:scale-95 transition-transform" title="Anterior">
+            <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+            </svg>
           </button>
 
-          <button id="btnFullPlayPause" class="w-16 h-16 rounded-full bg-white text-black flex items-center justify-center shadow-xl hover:scale-105 active:scale-95 transition-transform">
-            <svg id="fullIconPlay" class="w-7 h-7 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-            <svg id="fullIconPause" class="w-7 h-7 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          <button id="btnFullPlayPause" class="w-16 h-16 rounded-full bg-white text-black flex items-center justify-center shadow-[0_10px_28px_rgba(255,255,255,0.28)] hover:scale-105 active:scale-95 transition-transform" title="Reproducir / Pausar">
+            <svg id="fullIconPlay" class="w-8 h-8 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+            <svg id="fullIconPause" class="w-8 h-8 hidden" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+            </svg>
           </button>
 
-          <button id="btnFullNext" class="p-2 text-white hover:scale-105 active:scale-95 transition-transform">
-            <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          <button id="btnFullNext" class="p-2 text-white hover:scale-110 active:scale-95 transition-transform" title="Siguiente">
+            <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+            </svg>
           </button>
 
-          <button id="btnFullRepeat" class="p-2 text-white/70 hover:text-white transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M17 1l4 4-4 4M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4m14-2v2a4 4 0 01-4 4H3"/>
+          <button id="btnFullRepeat" class="p-2 text-white/70 hover:text-white transition-colors" title="Repetir">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 1l4 4-4 4M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/>
             </svg>
           </button>
         </div>
 
+        <!-- Fila inferior: Dispositivo y compartir -->
         <div class="flex items-center justify-between pt-1">
-          <div class="flex items-center gap-2 text-[#1ed760] text-xs font-semibold">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 18v-6a9 9 0 0118 0v6"/>
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z"/>
+          <button onclick="openSettingsModal()" class="flex items-center gap-1.5 text-xs font-semibold text-[#1ed760] hover:opacity-80 transition-opacity">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7"/>
             </svg>
-            <span>Spufy Audio</span>
-          </div>
-
-          <div class="flex items-center gap-4 text-white/85">
-            <button onclick="copyCurrentTrackLink()" class="hover:text-white transition-colors" title="Copiar enlace">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13"/>
-              </svg>
-            </button>
-            <button onclick="closeFullPlayer(); if (state.currentPlaylist) openPlaylist(state.currentPlaylist.id);" class="hover:text-white transition-colors" title="Ver lista">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/>
-              </svg>
-            </button>
-          </div>
+            <span>Este dispositivo</span>
+          </button>
+          <button onclick="copyCurrentTrackLink()" class="p-1.5 text-white/75 hover:text-white transition-colors" title="Copiar información">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13"/>
+            </svg>
+          </button>
         </div>
 
-        <div id="lyricsCardBox" class="rounded-2xl p-3.5 flex items-center justify-between border border-white/15 backdrop-blur-xl transition-colors duration-700" style="background: rgba(14, 116, 144, 0.55);">
+        <div id="lyricsCardBox" class="liquid-glass rounded-2xl p-3.5 flex items-center justify-between transition-colors duration-700">
           <span class="font-extrabold text-sm text-white">Letra</span>
           <div class="flex items-center gap-2">
-            <button onclick="showToast('Letra no disponible para esta pista')" class="w-8 h-8 rounded-full bg-black/25 text-white flex items-center justify-center hover:bg-black/40 transition-colors">
+            <button onclick="showToast('Letra no disponible para esta pista')" class="w-8 h-8 rounded-full bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 transition-colors">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13"/>
               </svg>
             </button>
-            <button onclick="showToast('Letra no disponible para esta pista')" class="w-8 h-8 rounded-full bg-black/25 text-white flex items-center justify-center hover:bg-black/40 transition-colors">
+            <button onclick="showToast('Letra no disponible para esta pista')" class="w-8 h-8 rounded-full bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 transition-colors">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
               </svg>
@@ -546,7 +632,7 @@
   </div>
 
   <!-- MODAL DE CONEXIÓN Y BIBLIOTECA -->
-  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-xl">
     <div class="liquid-glass rounded-3xl max-w-md w-full p-6 space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-lg text-white">Conexión y biblioteca</h3>
@@ -559,18 +645,18 @@
       <div class="space-y-3">
         <div>
           <label class="block text-xs font-medium text-white/75 mb-1">Dirección del servidor</label>
-          <input id="backendUrlInput" type="text" placeholder="https://api.spufy.online" class="w-full px-3.5 py-2 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-white/40" />
+          <input id="backendUrlInput" type="text" placeholder="https://api.spufy.online" class="w-full px-3.5 py-2.5 rounded-xl liquid-search-glass text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/40" />
         </div>
         <div>
           <label class="block text-xs font-medium text-white/75 mb-1">Carpeta de música</label>
-          <input id="musicFolderInput" type="text" placeholder="/var/music" class="w-full px-3.5 py-2 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-white/40" />
+          <input id="musicFolderInput" type="text" placeholder="/var/music" class="w-full px-3.5 py-2.5 rounded-xl liquid-search-glass text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/40" />
         </div>
         <div>
           <label class="block text-xs font-medium text-white/75 mb-1">Clave de acceso</label>
-          <input id="backendTokenInput" type="password" placeholder="••••••••" class="w-full px-3.5 py-2 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-white/40" />
+          <input id="backendTokenInput" type="password" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl liquid-search-glass text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/40" />
         </div>
       </div>
-      <div id="backendTestResult" class="text-xs text-white/80 hidden bg-white/10 border border-white/15 rounded-xl p-2.5"></div>
+      <div id="backendTestResult" class="text-xs text-white/80 hidden liquid-tile rounded-xl p-2.5"></div>
       <div class="flex items-center justify-between gap-2 pt-2">
         <button id="btnScanLibrary" class="liquid-pill px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -578,13 +664,13 @@
           </svg>
           <span>Sincronizar biblioteca</span>
         </button>
-        <button id="btnConnectBackend" class="px-5 py-2 rounded-xl text-xs font-bold bg-[#1ed760] text-black hover:brightness-110 transition-all">Conectar</button>
+        <button id="btnConnectBackend" class="px-5 py-2 rounded-xl text-xs font-bold bg-[#1ed760] text-black hover:brightness-110 transition-all shadow-lg">Conectar</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL CREAR PLAYLIST -->
-  <div id="createPlaylistModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+  <div id="createPlaylistModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-xl">
     <div class="liquid-glass rounded-3xl max-w-sm w-full p-6 space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-lg text-white">Nueva playlist</h3>
@@ -596,103 +682,120 @@
       </div>
       <div>
         <label class="block text-xs font-medium text-white/75 mb-1.5">Nombre de la playlist</label>
-        <input id="newPlaylistNameInput" type="text" placeholder="Mi nueva mezcla..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/45 border border-white/15 text-sm text-white focus:outline-none focus:border-white/40" />
+        <input id="newPlaylistNameInput" type="text" placeholder="Mi nueva mezcla..." class="w-full px-3.5 py-2.5 rounded-xl liquid-search-glass text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/40" />
       </div>
       <div class="flex items-center justify-end gap-2 pt-1">
         <button id="cancelCreatePlaylistBtn" class="liquid-pill px-4 py-2 rounded-xl text-xs font-semibold">Cancelar</button>
-        <button id="confirmCreatePlaylistBtn" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#1ed760] text-black hover:brightness-110 transition-all">Crear</button>
+        <button id="confirmCreatePlaylistBtn" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#1ed760] text-black hover:brightness-110 transition-all shadow-lg">Crear</button>
       </div>
     </div>
   </div>
 
   <!-- TOAST DISCRETO -->
   <div id="toastBanner" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300">
-    <div class="liquid-glass px-4 py-2 rounded-full text-xs font-medium text-white flex items-center gap-2 shadow-2xl">
-      <svg class="w-3.5 h-3.5 text-[#1ed760] flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
-        <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
-      </svg>
-      <span id="toastText"></span>
-    </div>
+    <div id="toastText" class="liquid-glass px-4 py-2 rounded-full text-xs font-semibold text-white shadow-xl"></div>
   </div>
 
   <script>
-    /**
-     * ============================================================================
-     * 1. ESTADO Y PALETAS VISUALES PARA PLAYLISTS REALES
-     * ============================================================================
-     */
+    const DEFAULT_BACKEND_URL = 'https://api.spufy.online';
     const COLOR_PALETTES = [
-      { miniTint: 'rgba(14, 116, 144, 0.65)', colors: ['#06b6d4', '#3b82f6', '#8b5cf6'], coverType: 'aurora' },
-      { miniTint: 'rgba(154, 52, 18, 0.65)', colors: ['#f97316', '#ef4444', '#6366f1'], coverType: 'vinyl' },
-      { miniTint: 'rgba(126, 34, 206, 0.65)', colors: ['#a855f7', '#ec4899', '#38bdf8'], coverType: 'solar' },
-      { miniTint: 'rgba(15, 118, 110, 0.65)', colors: ['#14b8a6', '#10b981', '#0ea5e9'], coverType: 'aurora' },
-      { miniTint: 'rgba(190, 24, 93, 0.65)', colors: ['#f59e0b', '#ec4899', '#8b5cf6'], coverType: 'solar' },
-      { miniTint: 'rgba(67, 56, 202, 0.65)', colors: ['#6366f1', '#38bdf8', '#c084fc'], coverType: 'vinyl' }
+      { colors: ['#06b6d4', '#3b82f6', '#8b5cf6'], miniTint: 'rgba(6, 182, 212, 0.32)', coverType: 'aurora' },
+      { colors: ['#10b981', '#059669', '#34d399'], miniTint: 'rgba(16, 185, 129, 0.32)', coverType: 'vinyl' },
+      { colors: ['#ec4899', '#8b5cf6', '#f43f5e'], miniTint: 'rgba(236, 72, 153, 0.32)', coverType: 'solar' },
+      { colors: ['#f59e0b', '#ef4444', '#fb7185'], miniTint: 'rgba(245, 158, 11, 0.32)', coverType: 'aurora' },
+      { colors: ['#6366f1', '#06b6d4', '#38bdf8'], miniTint: 'rgba(99, 102, 241, 0.32)', coverType: 'vinyl' }
     ];
 
     let PLAYLISTS = [];
 
-    const DEFAULT_BACKEND_URL = 'https://api.spufy.online';
-    const rawSavedUrl = localStorage.getItem('spufy_backend_url') || '';
-    const isLegacyLocalUrl = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(rawSavedUrl);
-    const savedUrl = (!rawSavedUrl || isLegacyLocalUrl) ? DEFAULT_BACKEND_URL : rawSavedUrl.replace(/\/+$/, '');
-    if (isLegacyLocalUrl || !rawSavedUrl) {
+    const USER_PLAYLISTS_KEY = 'spufy_user_playlists';
+    function loadUserPlaylistsFromStorage() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(USER_PLAYLISTS_KEY) || '[]');
+        return Array.isArray(raw) ? raw.map((pl, idx) => normalizePlaylist({ ...pl, isUserCreated: true }, idx)) : [];
+      } catch (_) {
+        return [];
+      }
+    }
+    function saveUserPlaylistsToStorage() {
+      try {
+        const userOnly = PLAYLISTS.filter(p => p && p.isUserCreated);
+        localStorage.setItem(USER_PLAYLISTS_KEY, JSON.stringify(userOnly));
+      } catch (_) {}
+    }
+
+    const rawStoredUrl = (localStorage.getItem('spufy_backend_url') || '').trim().replace(/\/+$/, '');
+    const isLocalStoredUrl = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(rawStoredUrl);
+    const savedUrl = (!rawStoredUrl || isLocalStoredUrl) ? DEFAULT_BACKEND_URL : rawStoredUrl;
+    if (isLocalStoredUrl) {
       localStorage.setItem('spufy_backend_url', DEFAULT_BACKEND_URL);
     }
+
     const savedToken = localStorage.getItem('spufy_backend_token') || '';
     const savedFolder = localStorage.getItem('spufy_music_folder') || '/var/music';
     const savedLikes = JSON.parse(localStorage.getItem('spufy_liked_tracks') || '[]');
     const savedRecentTracks = JSON.parse(localStorage.getItem('spufy_recent_tracks') || '[]');
     const missingCovers = new Set();
 
-    function getApiBaseUrl() {
-      return (state.backendUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, '');
-    }
-
-    function resolveApiUrl(pathOrUrl, fallbackPath = '') {
-      const base = getApiBaseUrl();
-      if (!pathOrUrl) {
-        return fallbackPath ? `${base}${fallbackPath.startsWith('/') ? '' : '/'}${fallbackPath}` : base;
-      }
-      if (/^https?:\/\//i.test(pathOrUrl)) {
-        if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(pathOrUrl)) {
-          try {
-            const parsed = new URL(pathOrUrl);
-            return `${base}${parsed.pathname}${parsed.search}`;
-          } catch (_) {
-            return fallbackPath ? `${base}${fallbackPath.startsWith('/') ? '' : '/'}${fallbackPath}` : base;
-          }
-        }
-        return pathOrUrl;
-      }
-      return `${base}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
-    }
-
     const state = {
+      backendUrl: savedUrl,
+      backendToken: savedToken,
+      musicFolder: savedFolder,
+      isConnected: false,
+      isLoading: false,
       activeTab: 'home',
-      selectedPlaylistId: null,
       activeFilter: 'all',
       libraryFilter: 'all',
-      librarySortAsc: false,
       librarySearchOpen: false,
       librarySearchQuery: '',
+      librarySortAsc: false,
       searchQuery: '',
+      selectedPlaylistId: null,
+      catalogTracks: [],
       currentPlaylist: null,
       currentTrack: null,
       isPlaying: false,
-      isLoading: true,
-      isConnected: false,
       progressSec: 0,
-      volume: 0.85,
+      volume: 0.9,
       shuffle: false,
       repeat: false,
-      likedTracks: new Set(savedLikes),
-      recentTracks: Array.isArray(savedRecentTracks) ? savedRecentTracks : [],
-      catalogTracks: [],
       selectedDancer: 'all',
-      backendUrl: savedUrl,
-      backendToken: savedToken,
-      musicFolder: savedFolder
+      likedTracks: new Set(Array.isArray(savedLikes) ? savedLikes : []),
+      recentTracks: Array.isArray(savedRecentTracks) ? savedRecentTracks : []
+    };
+
+    function getApiBaseUrl() {
+      const url = (state.backendUrl || DEFAULT_BACKEND_URL).trim().replace(/\/+$/, '');
+      if (!url || /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(url)) {
+        return DEFAULT_BACKEND_URL;
+      }
+      return url;
+    }
+
+    function resolveApiUrl(rawUrl, fallbackPath) {
+      const base = getApiBaseUrl();
+      if (!rawUrl || typeof rawUrl !== 'string') return `${base}${fallbackPath}`;
+      const trimmed = rawUrl.trim();
+      if (!trimmed) return `${base}${fallbackPath}`;
+      if (/^https?:\/\//i.test(trimmed)) {
+        if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(trimmed)) {
+          try {
+            const parsed = new URL(trimmed);
+            return `${base}${parsed.pathname}${parsed.search}`;
+          } catch (_) {
+            return `${base}${fallbackPath}`;
+          }
+        }
+        return trimmed;
+      }
+      return `${base}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+    }
+
+    window.handleCoverError = function(imgEl, trackId) {
+      if (trackId) missingCovers.add(String(trackId));
+      if (imgEl && imgEl.parentNode) {
+        imgEl.remove();
+      }
     };
 
     function getAuthHeaders(includeFolder = false) {
@@ -794,85 +897,29 @@
         firstTrack: firstTrack,
         coverTrackId: trackWithCover ? trackWithCover.id : (safeRaw.cover_track_id || null),
         tracks: tracks,
-        loadedFull: rawTracks.length > 0
+        loadedFull: rawTracks.length > 0,
+        isUserCreated: Boolean(safeRaw.isUserCreated)
       };
     }
 
-    /**
-     * ============================================================================
-     * 2. MOTOR SILENCIOSO EN EL NAVEGADOR (IndexedDB + Range)
-     * ============================================================================
-     */
     class SpufyClientCache {
       constructor() {
-        this.dbName = 'SpufyClientDB';
-        this.storeName = 'playlists_meta';
-        this.db = null;
-        this.preparedIds = new Set();
-        this.initDB();
+        this.prepared = new Set();
       }
-
-      initDB() {
-        try {
-          const req = indexedDB.open(this.dbName, 1);
-          req.onupgradeneeded = (e) => {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains(this.storeName)) {
-              db.createObjectStore(this.storeName, { keyPath: 'id' });
-            }
-          };
-          req.onsuccess = (e) => {
-            this.db = e.target.result;
-          };
-        } catch (_) {}
-      }
-
-      saveMeta(playlist) {
-        if (!this.db) return;
-        try {
-          const tx = this.db.transaction(this.storeName, 'readwrite');
-          tx.objectStore(this.storeName).put({
-            id: playlist.id,
-            title: playlist.title,
-            tracks: playlist.tracks.map(t => ({
-              id: t.id,
-              title: t.title,
-              artist: t.artist,
-              duration: t.duration
-            })),
-            updatedAt: Date.now()
-          });
-        } catch (_) {}
-      }
-
-      async preparePlaylist(playlistId) {
-        if (this.preparedIds.has(playlistId)) return;
-        const pl = PLAYLISTS.find(p => p.id === playlistId);
+      preparePlaylist(playlistId) {
+        if (!playlistId || this.prepared.has(playlistId)) return;
+        this.prepared.add(playlistId);
+        const pl = PLAYLISTS.find(p => p && p.id === playlistId);
         if (!pl) return;
-
-        this.preparedIds.add(playlistId);
-        this.saveMeta(pl);
-
-        const targetTrack = pl.firstTrack || pl.tracks[0];
-        if (!targetTrack) return;
-
-        try {
-          const base = getApiBaseUrl();
-          if (targetTrack.hasCover && !missingCovers.has(targetTrack.id)) {
-            fetch(`${base}/api/cover/${encodeURIComponent(targetTrack.id)}`, {
-              headers: getAuthHeaders(false)
-            }).then(res => {
-              if (!res.ok) missingCovers.add(targetTrack.id);
-            }).catch(() => {});
-          }
-          fetch(`${base}/api/stream/${encodeURIComponent(targetTrack.id)}`, {
+        const track = pl.firstTrack || (Array.isArray(pl.tracks) && pl.tracks[0]);
+        if (track && track.streamUrl) {
+          fetch(track.streamUrl, {
             headers: {
-              ...getAuthHeaders(false),
               'Range': 'bytes=0-65535',
               'range-header': 'bytes=0-65535'
             }
           }).catch(() => {});
-        } catch (_) {}
+        }
       }
     }
 
@@ -910,11 +957,14 @@
       state.catalogTracks = Array.from(map.values());
     }
 
-    async function hydrateAllCatalogTracks(homeDirectTracks = []) {
-      const pendingPlaylists = PLAYLISTS.filter(pl => pl && !pl.loadedFull && pl.id !== '__favorites__');
+    async function hydrateAllCatalogTracks(homeDirectTracks = [], serverPlaylists = []) {
+      const pendingPlaylists = (Array.isArray(serverPlaylists) ? serverPlaylists : []).filter(pl => pl && !pl.loadedFull && pl.id !== '__favorites__');
       for (const pl of pendingPlaylists) {
         try {
-          await fetchFullPlaylist(pl.id, true);
+          const fullPl = await fetchFullPlaylist(pl.id, true, serverPlaylists);
+          if (fullPl && Array.isArray(fullPl.tracks)) {
+            homeDirectTracks = homeDirectTracks.concat(fullPl.tracks);
+          }
         } catch (_) {}
       }
 
@@ -967,16 +1017,21 @@
                 : (Array.isArray(data.recent_tracks) ? data.recent_tracks : []))))
           : [];
 
-        const safePlaylists = [];
+        const serverPlaylists = [];
         rawList.forEach((item, idx) => {
           try {
             if (item && typeof item === 'object') {
-              safePlaylists.push(normalizePlaylist(item, idx));
+              const norm = normalizePlaylist(item, idx);
+              serverPlaylists.push(norm);
+              if (Array.isArray(norm.tracks)) {
+                homeDirectTracks.push(...norm.tracks);
+              }
             }
           } catch (_) {}
         });
 
-        PLAYLISTS = safePlaylists;
+        // Solo mostrar playlists creadas explícitamente por el usuario
+        PLAYLISTS = loadUserPlaylistsFromStorage();
         state.isConnected = true;
         state.isLoading = false;
         rebuildCatalogTracks(homeDirectTracks);
@@ -988,18 +1043,16 @@
           if (!state.currentTrack && state.catalogTracks.length > 0) {
             state.currentTrack = state.catalogTracks[0];
           }
-          PLAYLISTS.slice(0, 3).forEach(pl => {
-            try { clientCache.preparePlaylist(pl.id); } catch (_) {}
-          });
         } else if (state.catalogTracks.length > 0 && !state.currentTrack) {
           state.currentTrack = state.catalogTracks[0];
         }
 
         updatePlayerUI();
         renderAppView();
-        await hydrateAllCatalogTracks(homeDirectTracks);
+        await hydrateAllCatalogTracks(homeDirectTracks, serverPlaylists);
         return true;
       } catch (_) {
+        PLAYLISTS = loadUserPlaylistsFromStorage();
         state.isConnected = false;
         state.isLoading = false;
         updatePlayerUI();
@@ -1008,8 +1061,8 @@
       }
     }
 
-    async function fetchFullPlaylist(playlistId, silentError = false) {
-      const idx = PLAYLISTS.findIndex(p => p && p.id === playlistId);
+    async function fetchFullPlaylist(playlistId, silentError = false, targetArray = PLAYLISTS) {
+      const idx = targetArray.findIndex(p => p && p.id === playlistId);
       if (idx === -1) return null;
       const base = getApiBaseUrl();
 
@@ -1018,35 +1071,35 @@
           headers: getAuthHeaders(false)
         });
         if (!resp.ok) {
-          PLAYLISTS[idx] = {
-            ...PLAYLISTS[idx],
-            tracks: Array.isArray(PLAYLISTS[idx].tracks) ? PLAYLISTS[idx].tracks : [],
+          targetArray[idx] = {
+            ...targetArray[idx],
+            tracks: Array.isArray(targetArray[idx].tracks) ? targetArray[idx].tracks : [],
             loadedFull: true
           };
           if (!silentError) showToast('Playlist no disponible');
-          return PLAYLISTS[idx];
+          return targetArray[idx];
         }
         const raw = await resp.json();
         if (!raw || typeof raw !== 'object') {
-          PLAYLISTS[idx] = { ...PLAYLISTS[idx], tracks: [], loadedFull: true };
-          return PLAYLISTS[idx];
+          targetArray[idx] = { ...targetArray[idx], tracks: [], loadedFull: true };
+          return targetArray[idx];
         }
         const payload = raw.playlist && typeof raw.playlist === 'object'
           ? { ...raw.playlist, tracks: Array.isArray(raw.tracks) ? raw.tracks : (Array.isArray(raw.playlist.tracks) ? raw.playlist.tracks : []) }
           : raw;
         const updated = normalizePlaylist(payload, idx);
         updated.loadedFull = true;
-        PLAYLISTS[idx] = updated;
+        targetArray[idx] = updated;
         rebuildCatalogTracks();
         return updated;
       } catch (_) {
-        PLAYLISTS[idx] = {
-          ...PLAYLISTS[idx],
-          tracks: Array.isArray(PLAYLISTS[idx].tracks) ? PLAYLISTS[idx].tracks : [],
+        targetArray[idx] = {
+          ...targetArray[idx],
+          tracks: Array.isArray(targetArray[idx].tracks) ? targetArray[idx].tracks : [],
           loadedFull: true
         };
         if (!silentError) showToast('No se pudo cargar la playlist');
-        return PLAYLISTS[idx];
+        return targetArray[idx];
       }
     }
 
@@ -1206,10 +1259,7 @@
     }
 
     function handleCoverError(imgEl, trackId) {
-      if (trackId) missingCovers.add(String(trackId));
-      if (imgEl && imgEl.parentNode) {
-        imgEl.remove();
-      }
+      window.handleCoverError(imgEl, trackId);
     }
 
     function renderDefaultCoverArtwork(colors, coverType) {
@@ -1275,7 +1325,7 @@
           alt=""
           loading="lazy"
           onerror="handleCoverError(this, '${safeEscapedId}')"
-          class="absolute inset-0 w-full h-full object-cover z-10"
+          class="cover-zoom-img absolute inset-0 w-full h-full object-cover z-10"
         />` : '';
 
       return `
@@ -1308,11 +1358,16 @@
       if (!header) return;
 
       if (state.activeTab === 'home') {
+        const hasUserPlaylists = PLAYLISTS.filter(p => p && p.isUserCreated).length > 0;
         const filters = [
           { id: 'all', label: 'Todo' },
-          { id: 'playlists', label: 'Playlists' },
+          ...(hasUserPlaylists ? [{ id: 'playlists', label: 'Playlists' }] : []),
           { id: 'tracks', label: 'Canciones' }
         ];
+
+        if (state.activeFilter === 'playlists' && !hasUserPlaylists) {
+          state.activeFilter = 'all';
+        }
 
         header.innerHTML = `
           <button id="btnOpenSettings" title="Conexión y biblioteca" class="relative w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-cyan-500 text-black font-black text-xs flex items-center justify-center flex-shrink-0 shadow-md hover:scale-105 transition-transform">
@@ -1378,7 +1433,7 @@
                   value="${state.librarySearchQuery}"
                   oninput="handleLibrarySearchInput(this.value)"
                   placeholder="Filtrar en Tu biblioteca..."
-                  class="w-full pl-3.5 pr-9 py-2 rounded-xl bg-white/10 border border-white/15 text-xs sm:text-sm text-white placeholder-white/50 focus:outline-none focus:border-white/35"
+                  class="w-full pl-3.5 pr-9 py-2 rounded-xl liquid-search-glass text-xs sm:text-sm text-white placeholder-white/50 focus:outline-none focus:border-white/35"
                 />
                 <button onclick="toggleLibrarySearch(false)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white p-1" aria-label="Cerrar búsqueda">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
@@ -1474,16 +1529,20 @@
       renderHeader();
       const container = document.getElementById('appMainView');
       if (!container) return;
+      container.classList.remove('view-enter');
+      void container.offsetWidth;
+      container.classList.add('view-enter');
 
       // -------------------- PESTAÑA: INICIO --------------------
       if (state.activeTab === 'home') {
-        if (!PLAYLISTS.length && !state.catalogTracks.length) {
+        const userPlaylists = PLAYLISTS.filter(p => p && p.isUserCreated);
+
+        if (!userPlaylists.length && !state.catalogTracks.length) {
           container.innerHTML = renderConnectionEmptyState();
           return;
         }
 
-        const filteredPlaylists = PLAYLISTS;
-        const quickGrid = filteredPlaylists.slice(0, 6);
+        const quickGrid = userPlaylists.slice(0, 6);
         const allCatalogSongs = state.catalogTracks;
         const recentList = state.recentTracks
           .map(id => state.catalogTracks.find(t => t.id === id))
@@ -1503,17 +1562,18 @@
 
         container.innerHTML = `
           <!-- 1. SALUDO + ACCESOS RÁPIDOS -->
-          <section class="space-y-3">
+          <section class="space-y-3 stagger-item" style="animation-delay: 0.03s;">
             <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">${greetingText}</h1>
             <div class="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-2.5">
               <!-- Acceso rápido: Favoritos -->
               <div
                 onclick="openFavoritesList()"
-                class="liquid-tile rounded-lg overflow-hidden flex items-center justify-between gap-2 cursor-pointer group h-14 sm:h-15"
+                style="animation-delay: 0.05s;"
+                class="stagger-item liquid-tile rounded-lg overflow-hidden flex items-center justify-between gap-2 cursor-pointer group h-14 sm:h-15"
               >
                 <div class="flex items-center gap-2.5 min-w-0 h-full">
                   <div class="w-14 h-full flex-shrink-0 bg-gradient-to-br from-indigo-500 via-purple-500 to-emerald-400 flex items-center justify-center">
-                    <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-5 h-5 text-white transition-transform duration-300 group-hover:scale-125" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
                     </svg>
                   </div>
@@ -1524,13 +1584,14 @@
                 </div>
               </div>
 
-              ${quickGrid.map(pl => {
+              ${quickGrid.map((pl, qIdx) => {
                 const isCurrentPl = state.currentPlaylist && state.currentPlaylist.id === pl.id && state.isPlaying;
                 return `
                   <div
                     onclick="openPlaylist('${pl.id}')"
                     onmouseenter="clientCache.preparePlaylist('${pl.id}')"
-                    class="liquid-tile rounded-lg overflow-hidden flex items-center justify-between gap-2 cursor-pointer group h-14 sm:h-15"
+                    style="animation-delay: ${(0.08 + qIdx * 0.04).toFixed(2)}s;"
+                    class="stagger-item liquid-tile rounded-lg overflow-hidden flex items-center justify-between gap-2 cursor-pointer group h-14 sm:h-15"
                   >
                     <div class="flex items-center gap-2.5 min-w-0 h-full">
                       <div class="w-14 h-full flex-shrink-0 overflow-hidden">
@@ -1555,21 +1616,21 @@
             </div>
           </section>
 
-          <!-- 2. TUS PLAYLISTS -->
-          ${state.activeFilter !== 'tracks' ? `
+          <!-- 2. TUS PLAYLISTS (Solo visible si el usuario ha creado al menos una) -->
+          ${state.activeFilter !== 'tracks' && userPlaylists.length > 0 ? `
             <section class="space-y-3">
               <div class="flex items-center justify-between">
                 <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">Tus playlists</h2>
                 <button onclick="switchTab('library')" class="text-xs font-bold text-white/60 hover:text-white transition-colors">Ver todas</button>
               </div>
               <div class="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
-                ${filteredPlaylists.map(pl => `
+                ${userPlaylists.map(pl => `
                   <div
                     onclick="openPlaylist('${pl.id}')"
                     onmouseenter="clientCache.preparePlaylist('${pl.id}')"
-                    class="w-36 sm:w-44 flex-shrink-0 cursor-pointer group"
+                    class="w-36 sm:w-44 flex-shrink-0 cursor-pointer group liquid-card-glass p-2 rounded-2xl"
                   >
-                    <div class="w-36 h-36 sm:w-44 sm:h-44 rounded-xl overflow-hidden relative border border-white/12 shadow-xl mb-2">
+                    <div class="w-full aspect-square rounded-xl overflow-hidden relative border border-white/15 shadow-xl mb-2">
                       ${renderCover(pl, null, pl.title)}
                       <button
                         onclick="event.stopPropagation(); playPlaylist('${pl.id}')"
@@ -1578,8 +1639,8 @@
                         <svg class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                       </button>
                     </div>
-                    <p class="text-xs font-bold text-white truncate">${pl.title}</p>
-                    <p class="text-[11px] text-white/60 line-clamp-1">${pl.subtitle}</p>
+                    <p class="text-xs font-bold text-white truncate px-0.5">${pl.title}</p>
+                    <p class="text-[11px] text-white/60 line-clamp-1 px-0.5">${pl.subtitle}</p>
                   </div>
                 `).join('')}
               </div>
@@ -1612,13 +1673,13 @@
                   return `
                     <div
                       onclick="selectAndPlayTrack('${ownerPl.id}', '${tr.id}')"
-                      class="w-32 sm:w-36 flex-shrink-0 cursor-pointer group"
+                      class="w-32 sm:w-36 flex-shrink-0 cursor-pointer group liquid-card-glass p-2 rounded-2xl"
                     >
-                      <div class="w-32 h-32 sm:w-36 sm:h-36 rounded-xl overflow-hidden relative border border-white/12 shadow-lg mb-2">
+                      <div class="w-full aspect-square rounded-xl overflow-hidden relative border border-white/15 shadow-lg mb-2">
                         ${renderCover(ownerPl, tr.id)}
                       </div>
-                      <p class="text-xs font-bold text-white truncate">${tr.title}</p>
-                      <p class="text-[11px] text-white/60 truncate">${tr.artist}</p>
+                      <p class="text-xs font-bold text-white truncate px-0.5">${tr.title}</p>
+                      <p class="text-[11px] text-white/60 truncate px-0.5">${tr.artist}</p>
                     </div>
                   `;
                 }).join('')}
@@ -1669,7 +1730,7 @@
         container.innerHTML = `
           <div class="space-y-5">
             <div class="relative">
-              <svg class="w-5 h-5 text-neutral-900 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <svg class="w-5 h-5 text-white/75 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                 <circle cx="11" cy="11" r="7"/>
                 <path stroke-linecap="round" d="m20 20-3.5-3.5"/>
               </svg>
@@ -1679,10 +1740,10 @@
                 value="${state.searchQuery}"
                 oninput="handleSearchInput(this.value)"
                 placeholder="Artistas, canciones o playlists"
-                class="w-full pl-11 pr-10 py-3 rounded-lg bg-white text-neutral-950 font-semibold text-sm placeholder-neutral-600 shadow-lg focus:outline-none"
+                class="w-full pl-11 pr-10 py-3 rounded-2xl liquid-search-glass text-white font-semibold text-sm placeholder-white/50 focus:outline-none focus:border-white/35"
               />
               ${state.searchQuery ? `
-                <button onclick="handleSearchInput('')" class="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-700 hover:text-black p-1" aria-label="Limpiar">
+                <button onclick="handleSearchInput('')" class="absolute right-3 top-1/2 -translate-y-1/2 text-white/70 hover:text-white p-1" aria-label="Limpiar">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
                   </svg>
@@ -1747,7 +1808,8 @@
 
       // -------------------- PESTAÑA: TU BIBLIOTECA --------------------
       else if (state.activeTab === 'library') {
-        if (!PLAYLISTS.length && !state.catalogTracks.length) {
+        const userPlaylists = PLAYLISTS.filter(p => p && p.isUserCreated);
+        if (!userPlaylists.length && !state.catalogTracks.length) {
           container.innerHTML = renderConnectionEmptyState();
           return;
         }
@@ -1788,7 +1850,7 @@
           });
           libraryItems = Array.from(albumMap.values());
         } else {
-          libraryItems = PLAYLISTS.map(pl => ({
+          libraryItems = userPlaylists.map(pl => ({
             id: pl.id,
             trackId: pl.coverTrackId,
             title: pl.title,
@@ -1827,9 +1889,9 @@
                 <div
                   onclick="openPlaylist('${item.id}')"
                   onmouseenter="clientCache.preparePlaylist('${item.id}')"
-                  class="flex items-center gap-3.5 p-1.5 rounded-xl hover:bg-white/[0.06] active:scale-[0.99] transition-all cursor-pointer"
+                  class="liquid-track-row flex items-center gap-3.5 p-2 rounded-2xl active:scale-[0.99] cursor-pointer"
                 >
-                  <div class="w-14 h-14 ${item.isArtist ? 'rounded-full' : 'rounded-lg'} overflow-hidden flex-shrink-0 border border-white/10 shadow-md">
+                  <div class="w-14 h-14 ${item.isArtist ? 'rounded-full' : 'rounded-xl'} overflow-hidden flex-shrink-0 border border-white/15 shadow-md">
                     ${renderCover(item.playlist, item.trackId)}
                   </div>
                   <div class="min-w-0 flex-1">
@@ -1860,8 +1922,8 @@
 
         container.innerHTML = `
           <div class="space-y-5">
-            <div class="flex flex-col sm:flex-row items-center sm:items-end gap-5 pt-1">
-              <div class="w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden flex-shrink-0 shadow-2xl border border-white/15">
+            <div class="liquid-glass rounded-3xl p-4 sm:p-6 flex flex-col sm:flex-row items-center sm:items-end gap-5">
+              <div class="w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden flex-shrink-0 shadow-2xl border border-white/20">
                 ${renderCover(pl)}
               </div>
               <div class="text-center sm:text-left space-y-2 flex-1 min-w-0">
@@ -1877,9 +1939,33 @@
               </div>
             </div>
 
-            <div class="space-y-1">
-              ${pl.tracks.length ? pl.tracks.map((tr, i) => renderTrackItem(pl, tr, i)).join('') : `
-                <p class="text-sm text-white/55 text-center py-8">No se encontraron pistas en esta lista.</p>
+            <div class="space-y-1.5">
+              ${libraryItems.length ? libraryItems.map(item => `
+                <div
+                  onclick="openPlaylist('${item.id}')"
+                  onmouseenter="clientCache.preparePlaylist('${item.id}')"
+                  class="liquid-track-row flex items-center gap-3.5 p-2 rounded-2xl active:scale-[0.99] cursor-pointer"
+                >
+                  <div class="w-14 h-14 ${item.isArtist ? 'rounded-full' : 'rounded-xl'} overflow-hidden flex-shrink-0 border border-white/15 shadow-md">
+                    ${renderCover(item.playlist, item.trackId)}
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="font-bold text-sm sm:text-base text-white truncate">${item.title}</p>
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                      ${item.pinned ? `
+                        <svg class="w-3.5 h-3.5 text-[#1ed760] flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z"/>
+                        </svg>
+                      ` : ''}
+                      <p class="text-xs text-white/60 truncate">${item.subtitle}</p>
+                    </div>
+                  </div>
+                </div>
+              `).join('') : `
+                <div class="liquid-glass rounded-2xl p-6 text-center space-y-3 mt-2">
+                  <p class="text-xs sm:text-sm text-white/65">Aún no has creado ninguna playlist.</p>
+                  <button onclick="openCreatePlaylistModal()" class="px-4 py-2 rounded-full text-xs font-bold bg-[#1ed760] text-black">Crear playlist</button>
+                </div>
               `}
             </div>
           </div>
@@ -1896,10 +1982,10 @@
       return `
         <div
           onclick="selectAndPlayTrack('${plId}', '${track.id}')"
-          class="flex items-center justify-between gap-3 p-2.5 rounded-xl cursor-pointer transition-colors ${isCurrent ? 'bg-white/15 border border-white/15' : 'hover:bg-white/[0.07]'}"
+          class="liquid-track-row flex items-center justify-between gap-3 p-2.5 rounded-2xl cursor-pointer ${isCurrent ? 'is-active-track' : ''}"
         >
           <div class="flex items-center gap-3 min-w-0 flex-1">
-            <div class="w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 border border-white/10">
+            <div class="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 border border-white/15">
               ${renderCover(playlist, track.id)}
             </div>
             <div class="min-w-0 flex-1">
@@ -1920,7 +2006,7 @@
           <div class="flex items-center gap-3 flex-shrink-0">
             <button
               onclick="event.stopPropagation(); toggleLikeTrack('${track.id}')"
-              class="p-1.5 rounded-full transition-colors ${isLiked ? 'text-[#1ed760]' : 'text-white/40 hover:text-white'}"
+              class="p-1.5 rounded-full transition-transform active:scale-125 ${isLiked ? 'text-[#1ed760] heart-burst' : 'text-white/40 hover:text-white'}"
               title="Me gusta"
             >
               <svg class="w-4 h-4" fill="${isLiked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -1943,6 +2029,7 @@
       document.querySelectorAll('.tab-btn').forEach(btn => {
         const active = btn.dataset.tab === tabId || (tabId === 'playlist' && btn.dataset.tab === 'library');
         btn.classList.toggle('text-white', active);
+        btn.classList.toggle('is-tab-active', active);
         btn.classList.toggle('text-white/55', !active);
       });
       renderAppView();
@@ -2018,13 +2105,18 @@
 
     function selectAndPlayTrack(playlistId, trackId) {
       const pl = PLAYLISTS.find(p => p.id === playlistId) || state.currentPlaylist;
-      if (!pl) return;
-      const tr = pl.tracks.find(t => t.id === trackId)
+      const tr = (pl && pl.tracks.find(t => t.id === trackId))
         || state.catalogTracks.find(t => t.id === trackId)
-        || pl.tracks[0];
+        || (pl && pl.tracks[0]);
       if (!tr) return;
 
-      state.currentPlaylist = pl;
+      state.currentPlaylist = pl || {
+        id: '__catalog__',
+        title: 'Todas las canciones',
+        miniTint: COLOR_PALETTES[0].miniTint,
+        colors: COLOR_PALETTES[0].colors,
+        tracks: state.catalogTracks
+      };
       state.currentTrack = tr;
       state.progressSec = 0;
 
@@ -2210,15 +2302,19 @@
     function openFullPlayer() {
       const modal = document.getElementById('fullPlayerModal');
       if (!modal) return;
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      modal.classList.remove('hidden', 'sheet-exit');
+      modal.classList.add('flex', 'sheet-enter');
     }
 
     function closeFullPlayer() {
       const modal = document.getElementById('fullPlayerModal');
-      if (!modal) return;
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
+      if (!modal || modal.classList.contains('hidden')) return;
+      modal.classList.remove('sheet-enter');
+      modal.classList.add('sheet-exit');
+      setTimeout(() => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex', 'sheet-exit');
+      }, 280);
     }
 
     function copyCurrentTrackLink() {
@@ -2289,15 +2385,45 @@
 
       const rigs = document.querySelectorAll('.animal-rig');
       rigs.forEach((rig, idx) => {
+        const head = rig.querySelector('.animal-head');
+        const armL = rig.querySelector('.arm-left');
+        const armR = rig.querySelector('.arm-right');
+        const tail = rig.querySelector('.animal-tail');
+
         if (!state.isPlaying) {
-          rig.style.transform = 'translateY(0px) rotate(0deg)';
+          const idleSway = Math.sin(t * 1.8 + idx) * 2;
+          rig.style.transformOrigin = '50px 100px';
+          rig.style.transform = `translateY(${idleSway.toFixed(1)}px) rotate(0deg)`;
+          if (head) head.style.transform = 'rotate(0deg)';
+          if (armL) armL.style.transform = 'rotate(0deg)';
+          if (armR) armR.style.transform = 'rotate(0deg)';
           return;
         }
-        const phase = t * 5.2 + idx * 0.9;
-        const bounceY = -Math.abs(Math.sin(phase)) * (6 + bass * 10);
-        const tilt = Math.sin(phase * 0.5) * (4 + bass * 5);
+
+        const phase = t * 5.4 + idx * 0.9;
+        const bounceY = -Math.abs(Math.sin(phase)) * (6 + bass * 11);
+        const tilt = Math.sin(phase * 0.5) * (4 + bass * 6);
+        const headNod = Math.sin(phase * 1.2) * (6 + bass * 8);
+        const armWave = Math.sin(phase * 1.5) * (14 + bass * 18);
+
         rig.style.transformOrigin = '50px 100px';
         rig.style.transform = `translateY(${bounceY.toFixed(1)}px) rotate(${tilt.toFixed(1)}deg)`;
+        if (head) {
+          head.style.transformOrigin = '50px 44px';
+          head.style.transform = `rotate(${headNod.toFixed(1)}deg)`;
+        }
+        if (armL) {
+          armL.style.transformOrigin = '33px 66px';
+          armL.style.transform = `rotate(${armWave.toFixed(1)}deg)`;
+        }
+        if (armR) {
+          armR.style.transformOrigin = '67px 66px';
+          armR.style.transform = `rotate(${(-armWave).toFixed(1)}deg)`;
+        }
+        if (tail) {
+          tail.style.transformOrigin = '72px 84px';
+          tail.style.transform = `rotate(${(Math.sin(phase * 2) * 12).toFixed(1)}deg)`;
+        }
       });
 
       requestAnimationFrame(animateDancersLoop);
@@ -2494,8 +2620,10 @@
           firstTrack: null,
           coverTrackId: null,
           tracks: [],
-          loadedFull: true
+          loadedFull: true,
+          isUserCreated: true
         });
+        saveUserPlaylistsToStorage();
         closeCreatePlaylistModal();
         renderAppView();
         showToast(`Playlist "${name}" creada`);

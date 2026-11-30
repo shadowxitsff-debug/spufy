@@ -98,6 +98,12 @@ LYRICS_MAX_DURATION_DIFF = 10.0
 LYRICS_MIN_PLAIN_CHARS = 120
 LYRICS_MIN_SYNCED_CHARS = 200
 
+# Reintentos de letra en pistas ya escaneadas. Las pistas antiguas no tienen
+# `lyrics_attempted_at`, así que se reintentan una vez al actualizar. Después
+# se espera un tiempo para no golpear las APIs en cada escaneo.
+LYRICS_MAX_ATTEMPTS = int(_env_float("PUFY_LYRICS_MAX_ATTEMPTS", 5))
+LYRICS_RETRY_SECONDS = _env_float("PUFY_LYRICS_RETRY_SECONDS", 24 * 3600)
+
 
 # ---------------------------------------------------------------------------
 # Utilidades de texto / comparación
@@ -1175,6 +1181,37 @@ def lookup_lyrics(track: Dict[str, Any]) -> Tuple[str, str]:
 # Enricher principal
 # ---------------------------------------------------------------------------
 
+def _lyrics_retry_allowed(track: Dict[str, Any]) -> bool:
+    """
+    Decide si merece la pena reintentar la letra de una pista ya escaneada.
+
+    Las pistas escaneadas con versiones anteriores no guardan
+    `lyrics_attempted_at`, por lo que se reintentan una vez. A partir de ahí
+    se aplica un enfriamiento configurable con `PUFY_LYRICS_RETRY_SECONDS`.
+    """
+    if not track.get("lyrics_attempted"):
+        return True
+
+    attempts = int(_safe_float(track.get("lyrics_attempts")))
+    if attempts >= LYRICS_MAX_ATTEMPTS:
+        return False
+
+    attempted_at = str(track.get("lyrics_attempted_at") or "").strip()
+    if not attempted_at:
+        # Intento antiguo, anterior a guardar la fecha: reintentar.
+        return True
+
+    try:
+        when = datetime.fromisoformat(attempted_at.replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+
+    elapsed = (datetime.now(timezone.utc) - when).total_seconds()
+    return elapsed >= LYRICS_RETRY_SECONDS
+
+
 class TrackEnricher:
     """Orquesta reconocimiento, portada y letra para una pista."""
 
@@ -1208,7 +1245,7 @@ class TrackEnricher:
         if (
             self.lyrics_enabled
             and not str(track.get("lyrics") or "").strip()
-            and not track.get("lyrics_attempted")
+            and _lyrics_retry_allowed(track)
         ):
             return True
         if (
@@ -1399,6 +1436,12 @@ class TrackEnricher:
             # Campo vacío si no hay letra: nunca inventar contenido.
             track["lyrics"] = ""
             track["lyrics_source"] = ""
+            logger.info(
+                "Sin letra para %s - %s (id=%s)",
+                track.get("artist") or "?",
+                track.get("title") or "?",
+                track.get("id"),
+            )
 
         if synced:
             track["synced_lyrics"] = synced
@@ -1406,6 +1449,8 @@ class TrackEnricher:
             track["synced_lyrics"] = ""
 
         track["lyrics_attempted"] = True
+        track["lyrics_attempted_at"] = utc_now()
+        track["lyrics_attempts"] = int(_safe_float(track.get("lyrics_attempts"))) + 1
 
     # ------------------------------------------------------------------
     # API pública

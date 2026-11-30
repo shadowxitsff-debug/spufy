@@ -117,6 +117,10 @@ curl -X POST "http://localhost:8000/api/scan?folder=/var/music"
 | `PUFY_MUSIC_FOLDER` | Carpeta de música | `/var/music` |
 | `PUFY_ENRICH_ON_SCAN` | Reconocer/letra/portada al escanear | `1` |
 | `PUFY_LYRICS_ENABLED` | Buscar letras automáticamente | `1` |
+| `PUFY_LYRICS_MAX_ATTEMPTS` | Intentos de letra por pista | `5` |
+| `PUFY_LYRICS_RETRY_SECONDS` | Espera entre reintentos de letra | `86400` |
+| `PUFY_LRCLIB_TIMEOUT` | Timeout de LRCLIB en segundos | `PUFY_HTTP_TIMEOUT` |
+| `PUFY_LRCLIB_INTERVAL` | Segundos entre peticiones a LRCLIB | `1.0` |
 | `PUFY_COVERS_ENABLED` | Buscar portadas automáticamente | `1` |
 | `PUFY_MB_ALWAYS` | Consultar MusicBrainz siempre (más lento) | `0` |
 | `PUFY_ACOUSTID_KEY` | Clave AcoustID (fingerprinting opcional) | vacío |

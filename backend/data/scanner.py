@@ -25,6 +25,8 @@ ENRICHMENT_FIELDS = {
     'cover_url', 'cover_source', 'cover_attempted',
     'has_cover', 'has_lyrics',
     'lyrics', 'lyrics_source', 'lyrics_attempted',
+    'lyrics_attempted_at', 'lyrics_attempts', 'synced_lyrics',
+    'lyrics_confidence', 'lyrics_matched_title', 'lyrics_matched_artist',
     'enriched_at', 'recognized', 'recognition_source',
     'recognition_confidence', 'musicbrainz_id',
     'musicbrainz_release_id', 'acoustid_id', 'fingerprint_hash',
