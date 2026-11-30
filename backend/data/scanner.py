@@ -202,8 +202,6 @@ class MusicScanner:
         return result
 
     def _create_default_playlist(self, tracks: List[Dict[str, Any]], folder: Path):
-        from .repository import generate_uuid
-
         playlist_id = generate_uuid()
 
         playlist = {
