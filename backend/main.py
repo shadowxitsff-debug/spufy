@@ -47,13 +47,18 @@ app = FastAPI(
     redoc_url="/api/redoc"
 )
 
-# CORS para permitir peticiones desde el cliente
+
+# CORS para Spufy
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # En producción, restringir a dominios específicos
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[
+        "https://spufy.online",
+        "https://www.spufy.online"
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "HEAD", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Scan-Token", "Range"],
+    expose_headers=["Content-Length", "Content-Range", "Accept-Ranges"],
 )
 
 # Token de escaneo (para POST /api/scan)

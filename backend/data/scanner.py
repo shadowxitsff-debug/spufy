@@ -1,14 +1,14 @@
 
 # -*- coding: utf-8 -*-
 """
-Módulo Scanner para Spufy Database Engine
+Módulo Scanner para Spufy Database Engine.
 Escanea carpetas de música y extrae metadatos usando mutagen.
 """
 
 import hashlib
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 
@@ -18,9 +18,18 @@ SUPPORTED_AUDIO = {'.mp3', '.flac', '.wav'}
 COVER_EXTENSIONS = {'.jpg', '.jpeg', '.png'}
 
 
+def generate_uuid() -> str:
+    import uuid
+    return str(uuid.uuid4())
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
 class MusicScanner:
     def __init__(self, repository):
-        # Recibe directamente JSONStorage
+        # Recibe directamente JSONStorage.
         self.repository = repository
         self.processed_count = 0
         self.errors_count = 0
@@ -66,11 +75,11 @@ class MusicScanner:
                 'duration': round(duration, 2),
                 'genre': str(genre),
                 'year': str(year),
-                'file_path': str(audio_path),
-                'cover_path': str(cover_path) if cover_path else '',
+                'file_path': str(audio_path.resolve()),
+                'cover_path': str(cover_path.resolve()) if cover_path else '',
                 'file_size': audio_path.stat().st_size,
                 'file_ext': ext,
-                'scan_timestamp': datetime.utcnow().isoformat()
+                'scan_timestamp': utc_now()
             }
 
         except Exception as e:
@@ -137,7 +146,7 @@ class MusicScanner:
             'message': ''
         }
 
-        folder = Path(folder_path)
+        folder = Path(folder_path).expanduser()
 
         if not folder.exists():
             result['success'] = False
@@ -149,9 +158,12 @@ class MusicScanner:
             result['message'] = f"Ruta no es directorio: {folder_path}"
             return result
 
-        # JSONStorage se utiliza directamente.
-        existing_tracks = self.repository.get_all_tracks()
-        tracks_added = []
+        existing_tracks = self.repository.get_all_tracks() or {}
+        all_folder_tracks = []
+        seen_ids = set()
+
+        self.processed_count = 0
+        self.errors_count = 0
 
         for audio_file in folder.rglob('*'):
             if not audio_file.is_file():
@@ -172,57 +184,116 @@ class MusicScanner:
                 continue
 
             track_id = metadata['id']
+
+            if track_id in seen_ids:
+                continue
+
+            seen_ids.add(track_id)
             existing = existing_tracks.get(track_id)
 
             if existing:
-                if (
-                    existing.get('file_size') != metadata.get('file_size')
-                    or existing.get('file_path') != metadata.get('file_path')
-                ):
+                # Compara los metadatos y actualiza si hubo cambios.
+                changed = any(
+                    existing.get(key) != metadata.get(key)
+                    for key in metadata
+                    if key != 'scan_timestamp'
+                )
+
+                if changed:
                     self.repository.add_track(metadata)
                     result['tracks_updated'] += 1
+                else:
+                    # Conserva los metadatos existentes sin modificar
+                    # innecesariamente su fecha de escaneo.
+                    metadata = existing
             else:
                 self.repository.add_track(metadata)
                 result['tracks_added'] += 1
-                tracks_added.append(metadata)
 
-        if tracks_added:
-            self._create_default_playlist(tracks_added, folder)
+            # Incluye TODAS las canciones, nuevas o existentes.
+            all_folder_tracks.append(metadata)
+            self.processed_count += 1
+
+        # Crear o actualizar playlist incluso si todas las canciones
+        # ya existían en el repositorio.
+        if all_folder_tracks:
+            self._create_or_update_playlist(all_folder_tracks, folder)
 
         self.repository.update_scan_timestamp()
 
+        result['errors'] = max(result['errors'], self.errors_count)
         result['duration_seconds'] = round(time.time() - start_time, 2)
         result['message'] = (
             f"Escaneo completado. "
             f"Encontrados: {result['tracks_found']}, "
             f"Agregados: {result['tracks_added']}, "
-            f"Actualizados: {result['tracks_updated']}"
+            f"Actualizados: {result['tracks_updated']}, "
+            f"Total en carpeta: {len(all_folder_tracks)}, "
+            f"Errores: {result['errors']}"
         )
 
+        logger.info(result['message'])
         return result
 
-    def _create_default_playlist(self, tracks: List[Dict[str, Any]], folder: Path):
-        playlist_id = generate_uuid()
+    def _create_or_update_playlist(
+        self,
+        tracks: List[Dict[str, Any]],
+        folder: Path
+    ):
+        """Crea o actualiza la playlist asociada a una carpeta."""
+
+        playlist_tracks = [track['id'] for track in tracks]
+
+        playlists = self.repository.get_all_playlists() or {}
+
+        if isinstance(playlists, list):
+            existing_playlist = next(
+                (
+                    playlist for playlist in playlists
+                    if playlist.get('scan_folder') == str(folder.resolve())
+                ),
+                None
+            )
+        else:
+            existing_playlist = next(
+                (
+                    playlist for playlist in playlists.values()
+                    if playlist.get('scan_folder') == str(folder.resolve())
+                ),
+                None
+            )
+
+        if existing_playlist:
+            playlist = dict(existing_playlist)
+            playlist.update({
+                'title': folder.name,
+                'description': f'Playlist creada automáticamente desde {folder.name}',
+                'tracks': playlist_tracks,
+                'scan_folder': str(folder.resolve()),
+                'updated_at': utc_now()
+            })
+            self.repository.add_playlist(playlist)
+            logger.info(
+                "Playlist actualizada: %s con %s canciones",
+                playlist['id'],
+                len(playlist_tracks)
+            )
+            return
 
         playlist = {
-            'id': playlist_id,
+            'id': generate_uuid(),
             'title': folder.name,
             'description': f'Playlist creada automáticamente desde {folder.name}',
             'cover_path': '',
-            'tracks': [track['id'] for track in tracks],
-            'created_at': datetime.utcnow().isoformat(),
-            'scan_folder': str(folder)
+            'tracks': playlist_tracks,
+            'created_at': utc_now(),
+            'scan_folder': str(folder.resolve())
         }
 
         self.repository.add_playlist(playlist)
 
         logger.info(
-            "Playlist creada: %s con %s tracks",
-            playlist_id,
-            len(tracks)
+            "Playlist creada: %s con %s canciones",
+            playlist['id'],
+            len(playlist_tracks)
         )
-
-
-def generate_uuid() -> str:
-    import uuid
-    return str(uuid.uuid4())
