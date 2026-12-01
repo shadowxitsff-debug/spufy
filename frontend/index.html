@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Spufy" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>Spufy</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -227,7 +232,7 @@
       box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
     }
 
-    /* Animaciones de portadas */
+    /* Animaciones de portadas y transiciones */
     @keyframes spinVinyl {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
@@ -239,6 +244,31 @@
     @keyframes pulseRing {
       0%, 100% { transform: scale(0.95); opacity: 0.75; }
       50% { transform: scale(1.06); opacity: 1; }
+    }
+    @keyframes sheetSlideUp {
+      from { opacity: 0; transform: translateY(28px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes sheetSlideDown {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(28px) scale(0.98); }
+    }
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .sheet-enter {
+      animation: sheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .sheet-exit {
+      animation: sheetSlideDown 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .view-enter {
+      animation: fadeSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .stagger-item {
+      animation: fadeSlideIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     .vinyl-disc {
@@ -516,7 +546,7 @@
     </div>
 
     <!-- CONTENIDO PRINCIPAL DEL REPRODUCTOR EXPANDIDO -->
-    <div class="relative z-10 flex-1 max-w-md w-full mx-auto px-6 pt-4 pb-6 flex flex-col justify-between">
+    <div class="relative z-10 flex-1 max-w-md w-full mx-auto px-6 pt-4 pb-6 flex flex-col justify-between overflow-y-auto no-scrollbar">
       <!-- 1. Encabezado -->
       <div class="flex items-center justify-between">
         <button id="btnCloseFullPlayer" class="p-2 -ml-2 text-white hover:opacity-75 transition-opacity" aria-label="Minimizar">
@@ -536,11 +566,11 @@
       </div>
 
       <!-- 2. Portada cuadrada grande protagonista -->
-      <div class="w-full aspect-square max-w-[330px] mx-auto rounded-2xl overflow-hidden shadow-[0_24px_50px_rgba(0,0,0,0.65)] border border-white/15" id="fullCoverBox"></div>
+      <div class="w-full aspect-square max-w-[330px] mx-auto my-2 rounded-2xl overflow-hidden shadow-[0_24px_50px_rgba(0,0,0,0.65)] border border-white/15" id="fullCoverBox"></div>
 
       <!-- 3. Controles y metadatos -->
-      <div class="space-y-4">
-        <p id="fullLiveLyricLine" class="text-sm sm:text-[15px] font-bold text-white/95 tracking-tight">
+      <div class="space-y-3.5">
+        <p id="fullLiveLyricLine" class="text-sm sm:text-[15px] font-bold text-white/95 tracking-tight truncate">
           Disfruta tu música en alta fidelidad
         </p>
 
@@ -612,22 +642,56 @@
           </button>
         </div>
 
-        <div id="lyricsCardBox" class="liquid-glass rounded-2xl p-3.5 flex items-center justify-between transition-colors duration-700">
-          <span class="font-extrabold text-sm text-white">Letra</span>
-          <div class="flex items-center gap-2">
-            <button onclick="showToast('Letra no disponible para esta pista')" class="w-8 h-8 rounded-full bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 transition-colors">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13"/>
-              </svg>
-            </button>
-            <button onclick="showToast('Letra no disponible para esta pista')" class="w-8 h-8 rounded-full bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 transition-colors">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-              </svg>
-            </button>
+        <!-- Tarjeta interactiva de Letra conectada a GET /api/lyrics/{id} -->
+        <div id="lyricsCardBox" onclick="openLyricsView()" class="liquid-glass rounded-2xl p-3.5 cursor-pointer hover:border-white/25 transition-all duration-300 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-sm text-white">Letra</span>
+              <span id="lyricsStatusBadge" class="text-[11px] font-medium text-white/55">Toca para ver</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="event.stopPropagation(); copyCurrentLyrics()" title="Copiar letra" class="w-8 h-8 rounded-full bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                </svg>
+              </button>
+              <button onclick="event.stopPropagation(); openLyricsView()" title="Expandir letra" class="w-8 h-8 rounded-full bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+                </svg>
+              </button>
+            </div>
           </div>
+          <p id="lyricsPreviewText" class="hidden text-xs sm:text-sm font-semibold text-white/85 line-clamp-2 whitespace-pre-line leading-relaxed"></p>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE LETRA COMPLETA -->
+  <div id="lyricsModal" class="fixed inset-0 z-50 hidden flex-col bg-black/95 backdrop-blur-2xl">
+    <div class="max-w-lg w-full mx-auto flex-1 flex flex-col px-6 pt-5 pb-8 overflow-hidden">
+      <div class="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+        <div class="min-w-0">
+          <span class="text-[10px] font-bold uppercase tracking-widest text-[#1ed760] block">Letra</span>
+          <h3 id="lyricsModalTitle" class="text-base sm:text-lg font-extrabold text-white truncate">Sin canción</h3>
+          <p id="lyricsModalArtist" class="text-xs text-white/60 truncate">Artista desconocido</p>
+        </div>
+        <div class="flex items-center gap-2 flex-shrink-0">
+          <button onclick="copyCurrentLyrics()" title="Copiar letra" class="p-2 rounded-full bg-white/10 border border-white/15 text-white hover:bg-white/20 transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+            </svg>
+          </button>
+          <button id="btnCloseLyricsModal" aria-label="Cerrar letra" class="p-2 rounded-full bg-white/10 border border-white/15 text-white hover:bg-white/20 transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="lyricsModalBody" class="flex-1 overflow-y-auto no-scrollbar py-6"></div>
     </div>
   </div>
 
@@ -657,6 +721,14 @@
         </div>
       </div>
       <div id="backendTestResult" class="text-xs text-white/80 hidden liquid-tile rounded-xl p-2.5"></div>
+      <div id="pwaInstallSection" class="pt-1">
+        <button id="btnInstallAppModal" onclick="triggerPwaInstall()" class="w-full liquid-tile px-4 py-2.5 rounded-xl text-xs font-semibold text-white flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 text-[#1ed760]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
+          </svg>
+          <span>Instalar Spufy como aplicación</span>
+        </button>
+      </div>
       <div class="flex items-center justify-between gap-2 pt-2">
         <button id="btnScanLibrary" class="liquid-pill px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -697,6 +769,140 @@
   </div>
 
   <script>
+    /**
+     * ============================================================================
+     * 1. CONFIGURACIÓN PWA (INSTALABLE COMO APLICACIÓN)
+     * ============================================================================
+     */
+    let deferredInstallPrompt = null;
+
+    function createPwaIconDataUrl(size) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, size, size);
+
+        const grad = ctx.createLinearGradient(0, 0, size, size);
+        grad.addColorStop(0, '#1ed760');
+        grad.addColorStop(1, '#06b6d4');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#000000';
+        ctx.lineCap = 'round';
+        ctx.lineWidth = size * 0.055;
+        [0.42, 0.51, 0.60].forEach((yRatio, idx) => {
+          const span = size * (0.21 - idx * 0.025);
+          ctx.beginPath();
+          ctx.arc(size / 2, size * (yRatio + 0.16), span, -Math.PI * 0.72, -Math.PI * 0.28);
+          ctx.stroke();
+        });
+        return canvas.toDataURL('image/png');
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function setupPwaManifestAndWorker() {
+      try {
+        const icon192 = createPwaIconDataUrl(192);
+        const icon512 = createPwaIconDataUrl(512);
+        if (icon192) {
+          const appleIcon = document.createElement('link');
+          appleIcon.rel = 'apple-touch-icon';
+          appleIcon.href = icon192;
+          document.head.appendChild(appleIcon);
+        }
+
+        const manifestObj = {
+          name: 'Spufy',
+          short_name: 'Spufy',
+          description: 'Reproductor musical privado',
+          start_url: window.location.href,
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#000000',
+          theme_color: '#000000',
+          icons: [
+            ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] : []),
+            ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [])
+          ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(manifestLink);
+
+        if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+          const swCode = `
+            const CACHE_NAME = 'spufy-shell-v1';
+            self.addEventListener('install', (e) => { self.skipWaiting(); });
+            self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
+            self.addEventListener('fetch', (e) => {
+              const req = e.request;
+              if (req.method !== 'GET' || req.headers.has('range') || req.url.includes('/api/')) return;
+              e.respondWith(
+                caches.open(CACHE_NAME).then((cache) =>
+                  fetch(req).then((res) => {
+                    if (res && res.status === 200 && res.type === 'basic') {
+                      cache.put(req, res.clone());
+                    }
+                    return res;
+                  }).catch(() => cache.match(req))
+                )
+              );
+            });
+          `;
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      renderHeader();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      showToast('Spufy instalada correctamente');
+      renderHeader();
+    });
+
+    window.triggerPwaInstall = async function () {
+      if (deferredInstallPrompt) {
+        try {
+          deferredInstallPrompt.prompt();
+          const choice = await deferredInstallPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            deferredInstallPrompt = null;
+            renderHeader();
+          }
+        } catch (_) {}
+        return;
+      }
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+      if (isIos) {
+        showToast('Toca Compartir y luego "Añadir a pantalla de inicio"');
+      } else {
+        showToast('Abre el menú del navegador y elige "Instalar aplicación"');
+      }
+    };
+
+    /**
+     * ============================================================================
+     * 2. CONFIGURACIÓN API Y ESTADO DE LA APLICACIÓN
+     * ============================================================================
+     */
     const DEFAULT_BACKEND_URL = 'https://api.spufy.online';
     const COLOR_PALETTES = [
       { colors: ['#06b6d4', '#3b82f6', '#8b5cf6'], miniTint: 'rgba(6, 182, 212, 0.32)', coverType: 'aurora' },
@@ -736,6 +942,9 @@
     const savedLikes = JSON.parse(localStorage.getItem('spufy_liked_tracks') || '[]');
     const savedRecentTracks = JSON.parse(localStorage.getItem('spufy_recent_tracks') || '[]');
     const missingCovers = new Set();
+
+    const lyricsCache = new Map();
+    const lyricsInFlight = new Map();
 
     const state = {
       backendUrl: savedUrl,
@@ -1030,7 +1239,6 @@
           } catch (_) {}
         });
 
-        // Solo mostrar playlists creadas explícitamente por el usuario
         PLAYLISTS = loadUserPlaylistsFromStorage();
         state.isConnected = true;
         state.isLoading = false;
@@ -1105,7 +1313,260 @@
 
     /**
      * ============================================================================
-     * 3. MOTOR DE AUDIO REAL + ANALIZADOR DE FRECUENCIAS PARA LOS PERSONAJES
+     * 3. LETRAS DE CANCIONES (GET /api/lyrics/{id})
+     * ============================================================================
+     */
+    function extractLyricsFromPayload(payload) {
+      if (!payload) return '';
+      if (typeof payload === 'string') return payload.trim();
+      if (Array.isArray(payload)) {
+        return payload
+          .map(item => (typeof item === 'string' ? item : (item && (item.text || item.line || item.lyrics) || '')))
+          .filter(Boolean)
+          .join('\n')
+          .trim();
+      }
+      if (typeof payload === 'object') {
+        const directKeys = ['lyrics', 'lyric', 'text', 'plain_lyrics', 'plainLyrics', 'synced_lyrics', 'syncedLyrics', 'content', 'body'];
+        for (const key of directKeys) {
+          if (typeof payload[key] === 'string' && payload[key].trim()) {
+            return payload[key].trim();
+          }
+          if (Array.isArray(payload[key])) {
+            const joined = extractLyricsFromPayload(payload[key]);
+            if (joined) return joined;
+          }
+        }
+        if (payload.data) {
+          return extractLyricsFromPayload(payload.data);
+        }
+      }
+      return '';
+    }
+
+    async function fetchLyricsForTrack(trackId, forceRefresh = false) {
+      const id = String(trackId || '').trim();
+      if (!id) return { status: 'empty', text: '' };
+
+      if (!forceRefresh && lyricsCache.has(id)) {
+        return lyricsCache.get(id);
+      }
+      if (lyricsInFlight.has(id)) {
+        return lyricsInFlight.get(id);
+      }
+
+      const promise = (async () => {
+        try {
+          const resp = await fetch(`${getApiBaseUrl()}/api/lyrics/${encodeURIComponent(id)}`, {
+            headers: getAuthHeaders(false)
+          });
+
+          if (resp.status === 404 || resp.status === 204) {
+            const emptyRes = { status: 'empty', text: '' };
+            lyricsCache.set(id, emptyRes);
+            return emptyRes;
+          }
+
+          if (!resp.ok) {
+            return { status: 'error', text: '' };
+          }
+
+          const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+          let extracted = '';
+          if (contentType.includes('application/json')) {
+            const json = await resp.json();
+            extracted = extractLyricsFromPayload(json);
+          } else {
+            const rawText = await resp.text();
+            try {
+              const parsed = JSON.parse(rawText);
+              extracted = extractLyricsFromPayload(parsed);
+            } catch (_) {
+              extracted = (rawText || '').trim();
+            }
+          }
+
+          const result = extracted
+            ? { status: 'ok', text: extracted }
+            : { status: 'empty', text: '' };
+
+          lyricsCache.set(id, result);
+          return result;
+        } catch (_) {
+          return { status: 'error', text: '' };
+        } finally {
+          lyricsInFlight.delete(id);
+        }
+      })();
+
+      lyricsInFlight.set(id, promise);
+      return promise;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderLyricsCardState(trackId, stateObj) {
+      const badge = document.getElementById('lyricsStatusBadge');
+      const preview = document.getElementById('lyricsPreviewText');
+      if (!badge || !preview) return;
+      if (!state.currentTrack || String(state.currentTrack.id) !== String(trackId)) return;
+
+      if (!stateObj || stateObj.status === 'idle') {
+        badge.textContent = 'Toca para ver';
+        preview.classList.add('hidden');
+        preview.textContent = '';
+      } else if (stateObj.status === 'loading') {
+        badge.textContent = 'Cargando...';
+        preview.classList.add('hidden');
+        preview.textContent = '';
+      } else if (stateObj.status === 'ok' && stateObj.text) {
+        badge.textContent = 'Disponible';
+        preview.textContent = stateObj.text;
+        preview.classList.remove('hidden');
+      } else if (stateObj.status === 'empty') {
+        badge.textContent = 'Sin letra';
+        preview.classList.add('hidden');
+        preview.textContent = '';
+      } else {
+        badge.textContent = 'No disponible';
+        preview.classList.add('hidden');
+        preview.textContent = '';
+      }
+    }
+
+    function renderLyricsModalContent(track, stateObj) {
+      const titleEl = document.getElementById('lyricsModalTitle');
+      const artistEl = document.getElementById('lyricsModalArtist');
+      const bodyEl = document.getElementById('lyricsModalBody');
+      if (!titleEl || !artistEl || !bodyEl) return;
+
+      titleEl.textContent = (track && track.title) || 'Sin canción';
+      artistEl.textContent = (track && track.artist) || 'Artista desconocido';
+
+      if (!track) {
+        bodyEl.innerHTML = `<p class="text-sm text-white/60 text-center py-12">Selecciona una canción para ver su letra.</p>`;
+        return;
+      }
+
+      if (!stateObj || stateObj.status === 'loading') {
+        bodyEl.innerHTML = `
+          <div class="flex flex-col items-center justify-center py-16 space-y-3">
+            <div class="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#1ed760] animate-spin"></div>
+            <p class="text-xs font-medium text-white/65">Buscando letra...</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (stateObj.status === 'ok' && stateObj.text) {
+        bodyEl.innerHTML = `
+          <div class="text-lg sm:text-xl font-bold text-white/95 whitespace-pre-line leading-relaxed tracking-tight select-text">
+            ${escapeHtml(stateObj.text)}
+          </div>
+        `;
+        return;
+      }
+
+      if (stateObj.status === 'error') {
+        const safeTrackId = String(track.id).replace(/'/g, "\\'");
+        bodyEl.innerHTML = `
+          <div class="text-center py-14 space-y-3">
+            <p class="text-sm font-semibold text-white/80">No se pudo cargar la letra en este momento.</p>
+            <button onclick="reloadCurrentTrackLyrics('${safeTrackId}')" class="liquid-pill px-4 py-2 rounded-full text-xs font-semibold">Reintentar</button>
+          </div>
+        `;
+        return;
+      }
+
+      bodyEl.innerHTML = `
+        <div class="text-center py-14 space-y-1.5">
+          <p class="text-sm font-semibold text-white/80">Esta canción no tiene letra disponible.</p>
+          <p class="text-xs text-white/50">Disfruta la música</p>
+        </div>
+      `;
+    }
+
+    async function syncCurrentTrackLyrics(forceRefresh = false) {
+      const track = state.currentTrack;
+      const modal = document.getElementById('lyricsModal');
+      const isModalOpen = modal && !modal.classList.contains('hidden');
+
+      if (!track) {
+        renderLyricsCardState('', { status: 'idle', text: '' });
+        if (isModalOpen) renderLyricsModalContent(null, { status: 'empty', text: '' });
+        return;
+      }
+
+      const trackId = String(track.id);
+      if (!forceRefresh && lyricsCache.has(trackId)) {
+        const cached = lyricsCache.get(trackId);
+        renderLyricsCardState(trackId, cached);
+        if (isModalOpen) renderLyricsModalContent(track, cached);
+        return;
+      }
+
+      renderLyricsCardState(trackId, { status: 'loading', text: '' });
+      if (isModalOpen) renderLyricsModalContent(track, { status: 'loading', text: '' });
+
+      const result = await fetchLyricsForTrack(trackId, forceRefresh);
+      if (!state.currentTrack || String(state.currentTrack.id) !== trackId) return;
+
+      renderLyricsCardState(trackId, result);
+      if (isModalOpen) renderLyricsModalContent(track, result);
+    }
+
+    window.reloadCurrentTrackLyrics = function (trackId) {
+      if (trackId) lyricsCache.delete(String(trackId));
+      syncCurrentTrackLyrics(true);
+    };
+
+    window.openLyricsView = async function () {
+      const modal = document.getElementById('lyricsModal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex', 'sheet-enter');
+      await syncCurrentTrackLyrics(false);
+    };
+
+    function closeLyricsView() {
+      const modal = document.getElementById('lyricsModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex', 'sheet-enter');
+    }
+
+    window.copyCurrentLyrics = async function () {
+      if (!state.currentTrack) return;
+      const trackId = String(state.currentTrack.id);
+      let entry = lyricsCache.get(trackId);
+      if (!entry) {
+        entry = await fetchLyricsForTrack(trackId, false);
+        renderLyricsCardState(trackId, entry);
+      }
+      if (!entry || entry.status !== 'ok' || !entry.text) {
+        showToast('No hay letra disponible para copiar');
+        return;
+      }
+      const el = document.createElement('textarea');
+      el.value = `${state.currentTrack.title} - ${state.currentTrack.artist}\n\n${entry.text}`;
+      document.body.appendChild(el);
+      el.select();
+      try {
+        document.execCommand('copy');
+        showToast('Letra copiada');
+      } catch (_) {}
+      document.body.removeChild(el);
+    };
+
+    /**
+     * ============================================================================
+     * 4. MOTOR DE AUDIO REAL + ANALIZADOR DE FRECUENCIAS PARA LOS PERSONAJES
      * ============================================================================
      */
     class SpufyAudioEngine {
@@ -1171,7 +1632,6 @@
 
       playTrack(track) {
         if (!track) return;
-        const base = getApiBaseUrl();
         const cleanId = encodeURIComponent(String(track.track_id || track.id).trim());
         const streamSrc = resolveApiUrl(track.streamUrl, `/api/stream/${cleanId}`);
         if (this.audio.src !== streamSrc) {
@@ -1241,7 +1701,7 @@
 
     /**
      * ============================================================================
-     * 4. GENERADOR DE PORTADAS REALES CON RESPALDO ANIMADO (PARA PISTAS SIN CARÁTULA)
+     * 5. GENERADOR DE PORTADAS REALES CON RESPALDO ANIMADO
      * ============================================================================
      */
     function getPaletteForId(seedId, fallbackPlaylist = null) {
@@ -1350,12 +1810,22 @@
 
     /**
      * ============================================================================
-     * 5. RENDERIZADO DE CABECERA Y VISTAS (INICIO, BUSCAR, TU BIBLIOTECA, PLAYLIST)
+     * 6. RENDERIZADO DE CABECERA Y VISTAS (INICIO, BUSCAR, TU BIBLIOTECA, PLAYLIST)
      * ============================================================================
      */
     function renderHeader() {
       const header = document.getElementById('appHeader');
       if (!header) return;
+
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const installBtnHtml = !isStandalone ? `
+        <button onclick="triggerPwaInstall()" title="Instalar aplicación" class="liquid-pill px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 ml-auto flex-shrink-0">
+          <svg class="w-3.5 h-3.5 text-[#1ed760]" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
+          </svg>
+          <span>Instalar</span>
+        </button>
+      ` : '';
 
       if (state.activeTab === 'home') {
         const hasUserPlaylists = PLAYLISTS.filter(p => p && p.isUserCreated).length > 0;
@@ -1384,13 +1854,15 @@
               </button>
             `).join('')}
           </div>
+          ${installBtnHtml}
         `;
         const btnSet = document.getElementById('btnOpenSettings');
         if (btnSet) btnSet.onclick = openSettingsModal;
       } else if (state.activeTab === 'search') {
         header.innerHTML = `
-          <div class="w-full pt-1">
+          <div class="w-full pt-1 flex items-center justify-between gap-2">
             <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Buscar</h1>
+            ${installBtnHtml}
           </div>
         `;
       } else if (state.activeTab === 'library') {
@@ -1647,7 +2119,7 @@
             </section>
           ` : ''}
 
-          <!-- 3. TODAS LAS CANCIONES (Catálogo completo de tracks.json) -->
+          <!-- 3. TODAS LAS CANCIONES -->
           ${state.activeFilter !== 'playlists' && allCatalogSongs.length ? `
             <section class="space-y-3">
               <div class="flex items-center justify-between">
@@ -1672,7 +2144,7 @@
                   const ownerPl = PLAYLISTS.find(p => p.id === tr.playlistId) || PLAYLISTS[0];
                   return `
                     <div
-                      onclick="selectAndPlayTrack('${ownerPl.id}', '${tr.id}')"
+                      onclick="selectAndPlayTrack('${ownerPl ? ownerPl.id : ''}', '${tr.id}')"
                       class="w-32 sm:w-36 flex-shrink-0 cursor-pointer group liquid-card-glass p-2 rounded-2xl"
                     >
                       <div class="w-full aspect-square rounded-xl overflow-hidden relative border border-white/15 shadow-lg mb-2">
@@ -1885,61 +2357,6 @@
             </div>
 
             <div class="space-y-1.5">
-              ${libraryItems.map(item => `
-                <div
-                  onclick="openPlaylist('${item.id}')"
-                  onmouseenter="clientCache.preparePlaylist('${item.id}')"
-                  class="liquid-track-row flex items-center gap-3.5 p-2 rounded-2xl active:scale-[0.99] cursor-pointer"
-                >
-                  <div class="w-14 h-14 ${item.isArtist ? 'rounded-full' : 'rounded-xl'} overflow-hidden flex-shrink-0 border border-white/15 shadow-md">
-                    ${renderCover(item.playlist, item.trackId)}
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <p class="font-bold text-sm sm:text-base text-white truncate">${item.title}</p>
-                    <div class="flex items-center gap-1.5 mt-0.5">
-                      ${item.pinned ? `
-                        <svg class="w-3.5 h-3.5 text-[#1ed760] flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z"/>
-                        </svg>
-                      ` : ''}
-                      <p class="text-xs text-white/60 truncate">${item.subtitle}</p>
-                    </div>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      }
-
-      // -------------------- PESTAÑA: DETALLE DE PLAYLIST --------------------
-      else if (state.activeTab === 'playlist') {
-        const pl = PLAYLISTS.find(p => p.id === state.selectedPlaylistId) || PLAYLISTS[0];
-        if (!pl) {
-          container.innerHTML = renderConnectionEmptyState();
-          return;
-        }
-
-        container.innerHTML = `
-          <div class="space-y-5">
-            <div class="liquid-glass rounded-3xl p-4 sm:p-6 flex flex-col sm:flex-row items-center sm:items-end gap-5">
-              <div class="w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden flex-shrink-0 shadow-2xl border border-white/20">
-                ${renderCover(pl)}
-              </div>
-              <div class="text-center sm:text-left space-y-2 flex-1 min-w-0">
-                <span class="text-[11px] font-bold uppercase tracking-widest text-[#1ed760]">Playlist</span>
-                <h1 class="text-2xl sm:text-4xl font-black tracking-tight text-white truncate">${pl.title}</h1>
-                <p class="text-xs sm:text-sm text-white/65">${pl.subtitle}</p>
-                <div class="pt-2 flex items-center justify-center sm:justify-start gap-3">
-                  <button onclick="playPlaylist('${pl.id}')" class="px-6 py-2.5 rounded-full bg-[#1ed760] text-black font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-lg hover:scale-105 active:scale-95 transition-transform">
-                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                    <span>Reproducir</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div class="space-y-1.5">
               ${libraryItems.length ? libraryItems.map(item => `
                 <div
                   onclick="openPlaylist('${item.id}')"
@@ -1967,6 +2384,44 @@
                   <button onclick="openCreatePlaylistModal()" class="px-4 py-2 rounded-full text-xs font-bold bg-[#1ed760] text-black">Crear playlist</button>
                 </div>
               `}
+            </div>
+          </div>
+        `;
+      }
+
+      // -------------------- PESTAÑA: DETALLE DE PLAYLIST --------------------
+      else if (state.activeTab === 'playlist') {
+        const pl = PLAYLISTS.find(p => p.id === state.selectedPlaylistId) || PLAYLISTS[0];
+        if (!pl) {
+          container.innerHTML = renderConnectionEmptyState();
+          return;
+        }
+
+        const tracksToShow = Array.isArray(pl.tracks) ? pl.tracks : [];
+
+        container.innerHTML = `
+          <div class="space-y-5">
+            <div class="liquid-glass rounded-3xl p-4 sm:p-6 flex flex-col sm:flex-row items-center sm:items-end gap-5">
+              <div class="w-44 h-44 sm:w-52 sm:h-52 rounded-2xl overflow-hidden flex-shrink-0 shadow-2xl border border-white/20">
+                ${renderCover(pl)}
+              </div>
+              <div class="text-center sm:text-left space-y-2 flex-1 min-w-0">
+                <span class="text-[11px] font-bold uppercase tracking-widest text-[#1ed760]">Playlist</span>
+                <h1 class="text-2xl sm:text-4xl font-black tracking-tight text-white truncate">${pl.title}</h1>
+                <p class="text-xs sm:text-sm text-white/65">${pl.subtitle}</p>
+                <div class="pt-2 flex items-center justify-center sm:justify-start gap-3">
+                  <button onclick="playPlaylist('${pl.id}')" class="px-6 py-2.5 rounded-full bg-[#1ed760] text-black font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-lg hover:scale-105 active:scale-95 transition-transform">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    <span>Reproducir</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              ${tracksToShow.length
+                ? tracksToShow.map((tr, idx) => renderTrackItem(pl, tr, idx)).join('')
+                : `<p class="text-sm text-white/55 text-center py-8">Esta playlist aún no tiene canciones.</p>`}
             </div>
           </div>
         `;
@@ -2021,7 +2476,7 @@
 
     /**
      * ============================================================================
-     * 6. NAVEGACIÓN, REPRODUCCIÓN Y CONTROLES DE INTERFAZ
+     * 7. NAVEGACIÓN, REPRODUCCIÓN Y CONTROLES DE INTERFAZ
      * ============================================================================
      */
     function switchTab(tabId) {
@@ -2129,6 +2584,7 @@
 
       audioEngine.playTrack(tr);
       updatePlayerUI();
+      syncCurrentTrackLyrics(false);
       renderAppView();
     }
 
@@ -2168,6 +2624,8 @@
       if (!state.currentTrack) {
         if (PLAYLISTS.length > 0) {
           playPlaylist(PLAYLISTS[0].id);
+        } else if (state.catalogTracks.length > 0) {
+          selectAndPlayTrack('', state.catalogTracks[0].id);
         } else {
           openSettingsModal();
         }
@@ -2266,6 +2724,9 @@
         document.getElementById('miniCoverBox').innerHTML = renderCover(pl, tr.id);
         document.getElementById('fullCoverBox').innerHTML = renderCover(pl, tr.id);
 
+        const cachedLyrics = lyricsCache.get(String(tr.id));
+        renderLyricsCardState(String(tr.id), cachedLyrics || { status: 'idle', text: '' });
+
         const isLiked = state.likedTracks.has(tr.id);
         const btnMiniLike = document.getElementById('btnMiniLike');
         if (btnMiniLike) {
@@ -2283,6 +2744,7 @@
       } else {
         document.getElementById('miniCoverBox').innerHTML = renderCover(null);
         document.getElementById('fullCoverBox').innerHTML = renderCover(null);
+        renderLyricsCardState('', { status: 'idle', text: '' });
       }
 
       document.getElementById('miniIconPlay').classList.toggle('hidden', state.isPlaying);
@@ -2304,6 +2766,9 @@
       if (!modal) return;
       modal.classList.remove('hidden', 'sheet-exit');
       modal.classList.add('flex', 'sheet-enter');
+      if (state.currentTrack) {
+        syncCurrentTrackLyrics(false);
+      }
     }
 
     function closeFullPlayer() {
@@ -2333,7 +2798,7 @@
 
     /**
      * ============================================================================
-     * 7. ANIMACIÓN DE LOS 4 PERSONAJES VECTORIALES DE FONDO
+     * 8. ANIMACIÓN DE LOS 4 PERSONAJES VECTORIALES DE FONDO
      * ============================================================================
      */
     function initStageVisualizer() {
@@ -2431,7 +2896,7 @@
 
     /**
      * ============================================================================
-     * 8. MODALES DE CONEXIÓN, ESCANEO Y CREAR PLAYLIST
+     * 9. MODALES DE CONEXIÓN, ESCANEO Y CREAR PLAYLIST
      * ============================================================================
      */
     function openSettingsModal() {
@@ -2440,6 +2905,11 @@
       document.getElementById('musicFolderInput').value = state.musicFolder;
       document.getElementById('backendTokenInput').value = state.backendToken;
       document.getElementById('backendTestResult').classList.add('hidden');
+      const installSec = document.getElementById('pwaInstallSection');
+      if (installSec) {
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        installSec.classList.toggle('hidden', isStandalone);
+      }
       modal.classList.remove('hidden');
       modal.classList.add('flex');
     }
@@ -2482,10 +2952,11 @@
 
     /**
      * ============================================================================
-     * 9. INICIALIZACIÓN DE EVENTOS Y ARRANQUE
+     * 10. INICIALIZACIÓN DE EVENTOS Y ARRANQUE
      * ============================================================================
      */
     function initSpufyApp() {
+      setupPwaManifestAndWorker();
       initStageVisualizer();
       updatePlayerUI();
       renderAppView();
@@ -2517,6 +2988,7 @@
       document.getElementById('btnFullLike').addEventListener('click', () => {
         if (state.currentTrack) toggleLikeTrack(state.currentTrack.id);
       });
+      document.getElementById('btnCloseLyricsModal').addEventListener('click', closeLyricsView);
 
       document.getElementById('btnFullShuffle').addEventListener('click', function () {
         state.shuffle = !state.shuffle;
@@ -2562,7 +3034,7 @@
 
         const ok = await fetchHomeFromServer();
         if (ok) {
-          resBox.textContent = `Conectado · ${PLAYLISTS.length} playlists disponibles`;
+          resBox.textContent = `Conectado · ${state.catalogTracks.length} canciones disponibles`;
           setTimeout(closeSettingsModal, 700);
         } else {
           resBox.textContent = 'No se pudo conectar con el servidor.';
