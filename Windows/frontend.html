@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spufy Backend - Configuración</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: linear-gradient(135deg, #0a0a0a 0%, #121212 100%);
+            color: #e5e5e5;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 900px; margin: 0 auto; }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        h1 { color: #00d4ff; margin-bottom: 8px; }
+        .status { color: #00ff88; font-size: 0.9em; }
+        .card {
+            background: rgba(255,255,255,0.08);
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .card h2 { color: #00d4ff; margin-bottom: 16px; font-size: 1.1em; }
+        .input-group { margin-bottom: 16px; }
+        label { display: block; margin-bottom: 6px; color: #aaa; font-size: 0.9em; }
+        input, select, textarea {
+            width: 100%; padding: 10px; border-radius: 6px;
+            border: 1px solid #333; background: #1a1a1a;
+            color: #e5e5e5; font-size: 14px;
+        }
+        input:focus, textarea:focus { outline: 2px solid #00d4ff; }
+        .checkbox-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+        .checkbox-row input { width: auto; }
+        .btn {
+            padding: 12px 24px; border-radius: 6px;
+            border: none; cursor: pointer;
+            font-size: 14px; font-weight: 500;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: #00d4ff; color: #000; }
+        .btn-primary:hover { background: #00b8d4; }
+        .btn-secondary { background: #333; color: #e5e5e5; }
+        .btn-secondary:hover { background: #444; }
+        .btn-large { padding: 16px 30px; font-size: 1.1em; }
+        .scan-progress {
+            background: #1a1a1a; border-radius: 8px;
+            padding: 15px; margin-top: 10px;
+            border-left: 4px solid #00d4ff;
+        }
+        .progress-bar {
+            height: 6px; background: #333;
+            border-radius: 3px; overflow: hidden;
+            margin-top: 10px;
+        }
+        .progress-fill {
+            height: 100%; width: 0%;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            transition: width 0.3s;
+        }
+        .scan-log {
+            background: #0a0a0a; border-radius: 6px;
+            padding: 12px; max-height: 200px;
+            overflow-y: auto; font-family: monospace;
+            font-size: 12px; color: #888;
+        }
+        .log-line { margin: 4px 0; }
+        .log-ok { color: #00ff88; }
+        .log-warn { color: #ffaa00; }
+        .log-error { color: #ff4444; }
+        .loading { opacity: 0.6; pointer-events: none; }
+        .server-info {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px; margin-bottom: 20px;
+        }
+        .info-box {
+            background: rgba(0,0,0,0.3); border-radius: 8px;
+            padding: 15px; text-align: center;
+        }
+        .info-box .label { font-size: 0.8em; color: #666; margin-bottom: 5px; }
+        .info-box .value { font-size: 1.3em; color: #00d4ff; font-weight: 500; }
+        .refresh-btn {
+            background: rgba(0,212,255,0.2); color: #00d4ff;
+            border: 1px solid #00d4ff;
+        }
+        .refresh-btn:hover { background: rgba(0,212,255,0.3); }
+        .message {
+            padding: 12px 20px; border-radius: 8px;
+            margin: 15px 0; text-align: center;
+        }
+        .message-success { background: rgba(0,255,136,0.15); color: #00ff88; border: 1px solid #00ff88; }
+        .message-error { background: rgba(255,68,68,0.15); color: #ff4444; border: 1px solid #ff4444; }
+        .hidden { display: none; }
+        .info-section {
+            background: rgba(255,255,255,0.05);
+            border-radius: 12px; padding: 15px; margin-bottom: 20px;
+        }
+        .info-section h3 { color: #00d4ff; margin-bottom: 10px; }
+        .info-section p { color: #aaa; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎵 Spufy Backend</h1>
+            <div class="status">✓ Servidor activo</div>
+        </div>
+
+        <div id="alertBox" class="message message-success hidden">
+            <span id="alertText"></span>
+        </div>
+
+        <div class="info-section">
+            <h3>📊 Estado del Servidor</h3>
+            <div class="server-info" id="serverInfo">
+                <div class="info-box">
+                    <div class="label">Puerto</div>
+                    <div class="value" id="serverPort">8000</div>
+                </div>
+                <div class="info-box">
+                    <div class="label">Canciones</div>
+                    <div class="value" id="serverTracks">0</div>
+                </div>
+                <div class="info-box">
+                    <div class="label">Uso Memoria</div>
+                    <div class="value" id="serverMemory">0 MB</div>
+                </div>
+                <div class="info-box">
+                    <div class="label">Versión</div>
+                    <div class="value">1.1.0</div>
+                </div>
+            </div>
+            <p style="color: #666; font-size: 0.85em; margin-top: 10px;">
+                <a href="/api/docs" style="color: #00d4ff;">Ver API Docs</a>
+            </p>
+        </div>
+
+        <div class="card">
+            <h2>📁 Configuración General</h2>
+            <div class="input-group">
+                <label for="host">Host (0.0.0.0 = acceso local)</label>
+                <input type="text" id="host" value="0.0.0.0">
+            </div>
+            <div class="input-group">
+                <label for="port">Puerto HTTP</label>
+                <input type="number" id="port" value="8000" min="1024" max="65535">
+            </div>
+            <div class="input-group">
+                <label for="musicFolder">Carpeta de música (vacío = Music)</label>
+                <input type="text" id="musicFolder" placeholder="C:\Users\...\Music">
+            </div>
+            <div class="input-group">
+                <label for="dataDir">Carpeta de datos (vacío = data\ junto al .exe)</label>
+                <input type="text" id="dataDir" placeholder="C:\Spufy\data">
+            </div>
+            <div class="input-group">
+                <label for="openBrowser">Abrir UI al iniciar</label>
+                <div class="checkbox-row">
+                    <input type="checkbox" id="openBrowser" checked>
+                    <span>Abrir documentoación en el navegador</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>🔍 Enriquecimiento Automático</h2>
+            <div class="checkbox-row">
+                <input type="checkbox" id="enrichOnScan" checked>
+                <label for="enrichOnScan" style="margin: 0;">Reconocer, letras y portadas al escanear</label>
+            </div>
+            <div class="checkbox-row">
+                <input type="checkbox" id="lyricsEnabled" checked>
+                <label for="lyricsEnabled" style="margin: 0;">Buscar letras (LRCLIB, lyrics.ovh, Lyrist)</label>
+            </div>
+            <div class="checkbox-row">
+                <input type="checkbox" id="coversEnabled" checked>
+                <label for="coversEnabled" style="margin: 0;">Buscar portadas oficiales</label>
+            </div>
+            <small style="color: #666; display: block; margin-top: 10px;">
+                Las letras se usan LRCLIB primero, luego lyrics.ovh y Lyrist.
+                Se guardan reintentos: máximo 5 intentos cada 24h.
+            </small>
+        </div>
+
+        <div class="card">
+            <h2>🎯 Escanear Música</h2>
+            <div class="input-group" style="margin-bottom: 10px;">
+                <label for="scanFolder">Carpeta a escanear</label>
+                <input type="text" id="scanFolder" placeholder="C:\Users\...\Music">
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button class="btn btn-primary" onclick="startScan()" id="btnScan">Escanear carpeta</button>
+                <button class="btn btn-secondary" onclick="refreshInfo()">Actualizar estado</button>
+            </div>
+
+            <div id="scanProgress" class="scan-progress hidden">
+                <div id="scanStatus">Escaneando...</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="scanProgressFill"></div>
+                </div>
+                <div class="scan-log" id="scanLog"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>💾 Guardar Configuración</h2>
+            <button class="btn btn-large btn-primary" onclick="saveConfig()">Guardar y reiniciar</button>
+            <p style="color: #666; font-size: 0.85em; margin-top: 10px;">
+                Los cambios se aplican al reiniciar el backend.
+            </p>
+        </div>
+
+        <div style="text-align: center; color: #666; font-size: 0.8em; margin-top: 30px;">
+            Spufy Backend v1.1.0 • <a href="/api/docs" style="color: #00d4ff;">API Docs</a>
+        </div>
+    </div>
+
+    <script>
+        var scanController = null;
+        var scanStartTime = 0;
+
+        async function loadConfig() {
+            try {
+                const r = await fetch('/api/config');
+                if (r.ok) {
+                    const c = await r.json();
+                    document.getElementById('host').value = c.host || '0.0.0.0';
+                    document.getElementById('port').value = c.port || 8000;
+                    document.getElementById('musicFolder').value = c.music_folder || '';
+                    document.getElementById('dataDir').value = c.data_dir || '';
+                    document.getElementById('openBrowser').checked = c.open_browser !== false;
+                    document.getElementById('enrichOnScan').checked = c.enrich_on_scan !== false;
+                    document.getElementById('lyricsEnabled').checked = c.lyrics_enabled !== false;
+                    document.getElementById('coversEnabled').checked = c.covers_enabled !== false;
+                }
+            } catch(e) {}
+        }
+
+        async function loadServerInfo() {
+            try {
+                const r = await fetch('/api/health');
+                const h = await r.json();
+                document.getElementById('serverPort').textContent = h.server.split(':')[1]?.match(/\d+/)?.[0] || '8000';
+                document.getElementById('serverTracks').textContent = h.total_tracks || 0;
+                document.getElementById('serverMemory').textContent = (h.memory?.rss_mb || 0) + ' MB';
+            } catch(e) {}
+        }
+
+        async function loadTracks() {
+            const r = await fetch('/api/home');
+            const h = await r.json();
+            document.getElementById('serverTracks').textContent = h.total || 0;
+        }
+
+        async function saveConfig() {
+            const c = {
+                host: document.getElementById('host').value,
+                port: parseInt(document.getElementById('port').value),
+                music_folder: document.getElementById('musicFolder').value,
+                data_dir: document.getElementById('dataDir').value,
+                open_browser: document.getElementById('openBrowser').checked,
+                enrich_on_scan: document.getElementById('enrichOnScan').checked,
+                lyrics_enabled: document.getElementById('lyricsEnabled').checked,
+                covers_enabled: document.getElementById('coversEnabled').checked
+            };
+            try {
+                const r = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(c)
+                });
+                if (r.ok) showAlert('Configuración guardada. El backend se reiniciará...', true);
+            } catch(e) { showAlert('Error al guardar: ' + e.message, false); }
+        }
+
+        async function startScan(folder = '') {
+            const btn = document.getElementById('btnScan');
+            const progress = document.getElementById('scanProgress');
+            const log = document.getElementById('scanLog');
+            const fill = document.getElementById('scanProgressFill');
+            const status = document.getElementById('scanStatus');
+
+            btn.disabled = true;
+            btn.textContent = 'Escaneando...';
+            progress.classList.remove('hidden');
+            log.innerHTML = '';
+            fill.style.width = '0%';
+
+            scanStartTime = Date.now();
+            scanController = new EventSource('/api/scan/events?folder=' + encodeURIComponent(folder));
+
+            scanController.onmessage = function(e) {
+                try {
+                    const d = JSON.parse(e.data);
+                    if (d.progress !== undefined) {
+                        fill.style.width = Math.min(100, d.progress) + '%';
+                    }
+                    if (d.message) {
+                        const line = document.createElement('div');
+                        line.className = 'log-line log-' + (d.type || 'info');
+                        line.textContent = '[' + new Date(d.time * 1000).toLocaleTimeString() + '] ' + d.message;
+                        log.appendChild(line);
+                        log.scrollTop = log.scrollHeight;
+                    }
+                    if (d.done) {
+                        scanController.close();
+                        scanController = null;
+                        setTimeout(function() {
+                            progress.classList.add('hidden');
+                            btn.textContent = 'Escanear carpetas';
+                            btn.disabled = false;
+                            loadServerInfo();
+                        }, 1000);
+                    }
+                } catch(e) {}
+            };
+            scanController.onerror = function() {
+                if (scanController) scanController.close();
+                progress.classList.add('hidden');
+                btn.textContent = 'Escanear carpetas';
+                btn.disabled = false;
+            };
+        }
+
+        async function refreshInfo() {
+            await loadServerInfo();
+            await loadTracks();
+        }
+
+        function showAlert(msg, success) {
+            const box = document.getElementById('alertBox');
+            document.getElementById('alertText').textContent = msg;
+            box.classList.remove('hidden');
+            box.className = 'message message-' + (success ? 'success' : 'error');
+            setTimeout(function() { box.classList.add('hidden'); }, 4000);
+        }
+
+        document.getElementById('musicFolder').addEventListener('change', function() {
+            if (!this.value) this.value = localStorage.getItem('spufy_music');
+            else localStorage.setItem('spufy_music', this.value);
+        });
+        if (!document.getElementById('musicFolder').value) {
+            document.getElementById('musicFolder').value = localStorage.getItem('spufy_music') || '';
+        }
+
+        loadConfig();
+        loadServerInfo();
+    </script>
+</body>
+</html>

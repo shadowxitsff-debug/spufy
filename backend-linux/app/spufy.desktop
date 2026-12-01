@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Spufy Backend
+Comment=Plataforma privada de streaming musical - Backend ultra-ligero
+Exec=spufy
+Icon=audio-player
+Terminal=true
+Type=Application
+Categories=AudioVideo;Audio;Network;
+StartupNotify=false
+Keywords=music;streaming;server;
+GenericName=Music Streaming Server

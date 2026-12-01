@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Datos generados al ejecutar (no se distribuyen)
+config.json
+data/*.json
+data/covers/
+backups/
